@@ -116,20 +116,21 @@ public class MainActivity extends Activity {
         }
     }
     private void analyze(File dir,String archive) {
-        results.removeAllViews(); Set<String> langs=new TreeSet<>(); Set<String> builds=new TreeSet<>(); ArrayList<String> samples=new ArrayList<>();
-        scan(dir,dir,langs,builds,samples,0);
+        results.removeAllViews(); Set<String> langs=new TreeSet<>(); Set<String> builds=new TreeSet<>(); Set<String> engines=new TreeSet<>(); ArrayList<String> samples=new ArrayList<>();
+        scan(dir,dir,langs,builds,engines,samples,0);
         status.setText("Importado: "+archive+" • "+filesFound+" arquivos analisados");
         addResult("LINGUAGENS: "+(langs.isEmpty()?"Não identificadas":join(langs)));
+        addResult("MOTORES / FRAMEWORKS: "+(engines.isEmpty()?"Não identificados":join(engines)));
         addResult("SISTEMAS DE BUILD: "+(builds.isEmpty()?"Nenhum manifesto conhecido":join(builds)));
         addResult("PASTA PRIVADA: "+dir.getAbsolutePath());
         addResult("ARQUIVOS DE EXEMPLO: "+(samples.isEmpty()?"Nenhum":join(samples)));
         addResult("PRÓXIMA ETAPA: verificar dependências e toolchain antes de compilar. Nenhum script foi executado.");
     }
     private String join(Collection<String> c) { StringBuilder b=new StringBuilder(); for(String s:c){if(b.length()>0)b.append(", ");b.append(s);} return b.toString(); }
-    private void scan(File root,File dir,Set<String> langs,Set<String> builds,List<String> samples,int depth) {
-        if(depth>12)return; File[] fs=dir.listFiles(); if(fs==null)return;
+    private void scan(File root,File dir,Set<String> langs,Set<String> builds,Set<String> engines,List<String> samples,int depth) {
+        if(depth>16)return; File[] fs=dir.listFiles(); if(fs==null)return;
         for(File f:fs) {
-            if(f.isDirectory()){scan(root,f,langs,builds,samples,depth+1);continue;}
+            if(f.isDirectory()){ if(f.getName().equalsIgnoreCase("Assets") && new File(root,"ProjectSettings").exists()) engines.add("Unity"); scan(root,f,langs,builds,engines,samples,depth+1);continue;}
             String n=f.getName().toLowerCase(Locale.ROOT); String ext=n.contains(".")?n.substring(n.lastIndexOf('.')+1):"";
             if(samples.size()<8)samples.add(f.getName());
             if(Arrays.asList("java","kt","kts").contains(ext))langs.add(ext.equals("java")?"Java":ext.startsWith("kt")?"Kotlin":"");
@@ -146,6 +147,9 @@ public class MainActivity extends Activity {
             if(Arrays.asList("dart").contains(ext))langs.add("Dart");
             if(Arrays.asList("lua").contains(ext))langs.add("Lua");
             if(Arrays.asList("html","css").contains(ext))langs.add("Web (HTML/CSS)");
+            if(n.equals("project.godot")) engines.add("Godot Engine");
+            if(n.endsWith(".csproj")||n.endsWith(".sln")) builds.add("C#/.NET");
+            if(n.equals("export_presets.cfg") && new File(root,"project.godot").exists()) engines.add("Godot Engine");
             if(n.equals("build.gradle")||n.equals("build.gradle.kts")||n.equals("settings.gradle"))builds.add("Gradle/Android");
             if(n.equals("pom.xml"))builds.add("Maven");
             if(n.equals("package.json"))builds.add("Node.js/npm");
