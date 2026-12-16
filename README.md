@@ -13,3 +13,6 @@ RAR será identificado, mas a extração será habilitada em uma etapa posterior
 
 ## Segurança
 Projetos importados são código não confiável. O app não executa scripts automaticamente. A primeira versão apenas importa e analisa arquivos.
+
+## Compilação remota
+O workflow usa GitHub Actions para compilar sem computador local. Em caso de indisponibilidade temporária do Maven Central, o processo utiliza um espelho Maven e tenta novamente até três vezes.
