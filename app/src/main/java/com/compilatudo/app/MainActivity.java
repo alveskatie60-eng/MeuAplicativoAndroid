@@ -1,0 +1,160 @@
+package com.compilatudo.app;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.content.Intent;
+import android.net.Uri;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.*;
+import java.util.*;
+import java.util.zip.*;
+
+public class MainActivity extends Activity {
+    private static final int PICK_ARCHIVE = 41;
+    private LinearLayout results;
+    private TextView status;
+    private int filesFound = 0;
+
+    private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d;
+    }
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD); return t;
+    }
+    private void addResult(String value) {
+        TextView t = text(value, 14, Color.rgb(43,54,82), false);
+        t.setPadding(dp(12),dp(10),dp(12),dp(10)); t.setBackground(shape(Color.rgb(241,244,252),12));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1,-2); p.topMargin=dp(7); results.addView(t,p);
+    }
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        LinearLayout root = new LinearLayout(this); root.setOrientation(1);
+        root.setPadding(dp(20),dp(22),dp(20),dp(20));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{Color.rgb(16,23,42),Color.rgb(35,49,91)}));
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout page = new LinearLayout(this); page.setOrientation(1);
+        TextView logo = text("⌘",42,Color.rgb(132,153,255),true); logo.setGravity(Gravity.CENTER);
+        page.addView(logo,new LinearLayout.LayoutParams(-1,dp(58)));
+        TextView title = text("CompilaTudo",30,Color.WHITE,true); title.setGravity(Gravity.CENTER);
+        page.addView(title);
+        TextView sub = text("Importe. Analise. Prepare para compilar.",14,Color.rgb(190,202,231),false);
+        sub.setGravity(Gravity.CENTER); LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2); sp.topMargin=dp(8); page.addView(sub,sp);
+        LinearLayout panel = new LinearLayout(this); panel.setOrientation(1); panel.setPadding(dp(17),dp(18),dp(17),dp(18)); panel.setBackground(shape(Color.WHITE,22));
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,-2); pp.topMargin=dp(25); page.addView(panel,pp);
+        TextView heading=text("Seu projeto começa aqui",19,Color.rgb(28,39,67),true); panel.addView(heading);
+        TextView desc=text("Selecione um arquivo ZIP com o código e as pastas do seu aplicativo ou jogo.",14,Color.rgb(90,101,126),false);
+        LinearLayout.LayoutParams dp1=new LinearLayout.LayoutParams(-1,-2); dp1.topMargin=dp(8); panel.addView(desc,dp1);
+        Button choose=new Button(this); choose.setText("SELECIONAR PROJETO ZIP"); choose.setTextColor(Color.WHITE); choose.setAllCaps(false); choose.setTextSize(14); choose.setBackground(shape(Color.rgb(83,109,254),14));
+        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(54)); bp.topMargin=dp(18); panel.addView(choose,bp);
+        choose.setOnClickListener(v -> {
+            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*");
+            i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/x-zip-compressed","application/x-rar-compressed","application/vnd.rar","application/octet-stream"});
+            startActivityForResult(i,PICK_ARCHIVE);
+        });
+        status=text("Nenhum projeto importado.",14,Color.rgb(190,202,231),false);
+        LinearLayout.LayoutParams st=new LinearLayout.LayoutParams(-1,-2); st.topMargin=dp(18); page.addView(status,st);
+        results=new LinearLayout(this); results.setOrientation(1);
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2); rp.topMargin=dp(10); page.addView(results,rp);
+        TextView note=text("Nesta versão: importação e análise de ZIP. RAR e compilação automática serão adicionados em etapas seguintes. O app nunca executa código importado automaticamente.",12,Color.rgb(170,184,216),false);
+        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2); np.topMargin=dp(18); page.addView(note,np);
+        scroll.addView(page); root.addView(scroll,new LinearLayout.LayoutParams(-1,-1)); setContentView(root);
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=PICK_ARCHIVE || resultCode!=RESULT_OK || data==null || data.getData()==null) return;
+        Uri uri=data.getData();
+        try {
+            String name=getName(uri);
+            if(name.toLowerCase(Locale.ROOT).endsWith(".rar")) {
+                status.setText("RAR reconhecido: "+name+". A extração RAR ainda não está habilitada nesta versão.");
+                Toast.makeText(this,"Suporte RAR será adicionado em uma próxima versão.",Toast.LENGTH_LONG).show(); return;
+            }
+            if(!name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+                status.setText("Formato não reconhecido. Selecione um arquivo .zip."); return;
+            }
+            File dir=new File(getFilesDir(),"projects/"+System.currentTimeMillis()); if(!dir.mkdirs() && !dir.isDirectory()) throw new IOException("Não foi possível criar a pasta do projeto.");
+            extractZip(uri,dir);
+            analyze(dir,name);
+        } catch(Exception e) { status.setText("Falha ao importar: "+e.getMessage()); }
+    }
+    private String getName(Uri uri) {
+        String name="projeto.zip"; Cursor c=getContentResolver().query(uri,null,null,null,null);
+        if(c!=null) { try { if(c.moveToFirst()) { int ix=c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if(ix>=0) name=c.getString(ix); } } finally { c.close(); } }
+        return name;
+    }
+    private void extractZip(Uri uri,File root) throws IOException {
+        filesFound=0; byte[] buffer=new byte[8192]; long total=0; int entries=0;
+        try(InputStream raw=getContentResolver().openInputStream(uri); ZipInputStream zis=new ZipInputStream(new BufferedInputStream(raw))) {
+            if(raw==null) throw new IOException("Arquivo vazio ou inacessível.");
+            ZipEntry entry;
+            while((entry=zis.getNextEntry())!=null) {
+                if(++entries>10000) throw new IOException("Limite de 10.000 itens excedido.");
+                File out=new File(root,entry.getName());
+                String base=root.getCanonicalPath()+File.separator;
+                if(!out.getCanonicalPath().startsWith(base)) throw new IOException("Arquivo ZIP contém caminho inseguro.");
+                if(entry.isDirectory()) { out.mkdirs(); continue; }
+                File parent=out.getParentFile(); if(parent!=null) parent.mkdirs();
+                try(FileOutputStream fos=new FileOutputStream(out)) {
+                    int n; while((n=zis.read(buffer))>0) { total+=n; if(total>300L*1024L*1024L) throw new IOException("Projeto excede o limite de extração de 300 MB."); fos.write(buffer,0,n); }
+                }
+                filesFound++;
+            }
+        }
+    }
+    private void analyze(File dir,String archive) {
+        results.removeAllViews(); Set<String> langs=new TreeSet<>(); Set<String> builds=new TreeSet<>(); ArrayList<String> samples=new ArrayList<>();
+        scan(dir,dir,langs,builds,samples,0);
+        status.setText("Importado: "+archive+" • "+filesFound+" arquivos analisados");
+        addResult("LINGUAGENS: "+(langs.isEmpty()?"Não identificadas":join(langs)));
+        addResult("SISTEMAS DE BUILD: "+(builds.isEmpty()?"Nenhum manifesto conhecido":join(builds)));
+        addResult("PASTA PRIVADA: "+dir.getAbsolutePath());
+        addResult("ARQUIVOS DE EXEMPLO: "+(samples.isEmpty()?"Nenhum":join(samples)));
+        addResult("PRÓXIMA ETAPA: verificar dependências e toolchain antes de compilar. Nenhum script foi executado.");
+    }
+    private String join(Collection<String> c) { StringBuilder b=new StringBuilder(); for(String s:c){if(b.length()>0)b.append(", ");b.append(s);} return b.toString(); }
+    private void scan(File root,File dir,Set<String> langs,Set<String> builds,List<String> samples,int depth) {
+        if(depth>12)return; File[] fs=dir.listFiles(); if(fs==null)return;
+        for(File f:fs) {
+            if(f.isDirectory()){scan(root,f,langs,builds,samples,depth+1);continue;}
+            String n=f.getName().toLowerCase(Locale.ROOT); String ext=n.contains(".")?n.substring(n.lastIndexOf('.')+1):"";
+            if(samples.size()<8)samples.add(f.getName());
+            if(Arrays.asList("java","kt","kts").contains(ext))langs.add(ext.equals("java")?"Java":ext.startsWith("kt")?"Kotlin":"");
+            if(Arrays.asList("js","jsx","ts","tsx").contains(ext))langs.add("JavaScript/TypeScript");
+            if(Arrays.asList("py","pyw").contains(ext))langs.add("Python");
+            if(Arrays.asList("c","h").contains(ext))langs.add("C");
+            if(Arrays.asList("cpp","cc","cxx","hpp").contains(ext))langs.add("C++");
+            if(Arrays.asList("cs").contains(ext))langs.add("C#");
+            if(Arrays.asList("go").contains(ext))langs.add("Go");
+            if(Arrays.asList("rs").contains(ext))langs.add("Rust");
+            if(Arrays.asList("rb").contains(ext))langs.add("Ruby");
+            if(Arrays.asList("php").contains(ext))langs.add("PHP");
+            if(Arrays.asList("swift").contains(ext))langs.add("Swift");
+            if(Arrays.asList("dart").contains(ext))langs.add("Dart");
+            if(Arrays.asList("lua").contains(ext))langs.add("Lua");
+            if(Arrays.asList("html","css").contains(ext))langs.add("Web (HTML/CSS)");
+            if(n.equals("build.gradle")||n.equals("build.gradle.kts")||n.equals("settings.gradle"))builds.add("Gradle/Android");
+            if(n.equals("pom.xml"))builds.add("Maven");
+            if(n.equals("package.json"))builds.add("Node.js/npm");
+            if(n.equals("requirements.txt")||n.equals("pyproject.toml")||n.equals("setup.py"))builds.add("Python/pip");
+            if(n.equals("cargo.toml"))builds.add("Rust/Cargo");
+            if(n.equals("go.mod"))builds.add("Go Modules");
+            if(n.equals("cmakelists.txt")||n.equals("makefile"))builds.add("C/C++ (CMake/Make)");
+            if(n.equals("pubspec.yaml"))builds.add("Flutter/Dart");
+            if(n.equals("composer.json"))builds.add("PHP/Composer");
+        }
+    }
+}
