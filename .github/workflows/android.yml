@@ -24,8 +24,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build debug APK (retry transient repository errors)
+        run: |
+          for attempt in 1 2 3; do
+            gradle --no-daemon assembleDebug && exit 0
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build failed; retrying in 25 seconds (attempt $attempt/3)"
+              sleep 25
+            fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: CompilaTudo-debug-apk
