@@ -1,4 +1,4 @@
-name: Build CompilaTudo APK
+name: Build Android APKs
 on:
   workflow_dispatch:
   push:
@@ -24,7 +24,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK (retry transient repository errors)
+      - name: Build all debug APKs
         run: |
           for attempt in 1 2 3; do
             gradle --no-daemon assembleDebug && exit 0
@@ -34,6 +34,11 @@ jobs:
             fi
           done
           exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Camera-AI-Pro-APK
+          path: camera/build/outputs/apk/debug/camera-debug.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: CompilaTudo-debug-apk
