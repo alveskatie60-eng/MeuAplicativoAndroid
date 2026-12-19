@@ -1,18 +1,37 @@
-# CompilaTudo Android
+# CompilaTudo Android + Câmera AI Pro Studio
 
-Aplicativo Android para importar projetos compactados, identificar linguagens e arquivos de build e orientar a compilação.
+Este repositório contém dois aplicativos Android independentes:
+- **CompilaTudo**: importa e analisa projetos Android e outros projetos.
+- **Câmera AI Pro Studio**: aplicativo de câmera e criação de conteúdo para Android, com foco em compatibilidade com o Motorola Moto G24.
 
-## MVP inicial
-- Selecionar arquivos ZIP pelo seletor seguro do Android (SAF).
-- Extrair o conteúdo para a área privada do app, com validação contra Zip Slip.
-- Identificar linguagens e manifests de build comuns (Gradle, Maven, npm, Python, C/C++, Rust, Go etc.).
-- Exibir inventário e diagnóstico inicial.
+## Câmera AI Pro Studio — recursos já implementados no código
+- Captura de fotos usando CameraX com prioridade para qualidade.
+- Gravação de vídeo com áudio pela câmera.
+- Seleção automática da maior qualidade de vídeo suportada pelo dispositivo, com fallback.
+- Alternância entre câmera frontal e traseira.
+- Gravação de áudio AAC pelo microfone.
+- Gravação de tela usando MediaProjection e serviço em primeiro plano.
+- Gravação de tela enquanto a prévia da câmera permanece aberta, permitindo capturar a tela e a imagem da câmera na mesma gravação.
+- Salvamento de fotos e vídeos de câmera e tela na galeria Android.
 
-## Limitações declaradas
-RAR será identificado, mas a extração será habilitada em uma etapa posterior com biblioteca apropriada. Identificar linguagens não significa compilar qualquer projeto. Cada stack exige toolchain, SDK, dependências e recursos compatíveis. Builds Android completos poderão usar runner remoto.
+## Recursos planejados, ainda não implementados
+- Auto-Tune real com detecção de pitch e correção por escala.
+- Processamento vocal em tempo real, reverb, compressor e equalizador.
+- Editor interno com timeline, cortes, trilhas e exportação.
+- Embelezamento facial e aprimoramento por IA.
+- Biblioteca interna de projetos e gravações.
+
+Esses recursos planejados não devem ser considerados disponíveis até que sejam implementados e testados.
+
+## Compilação na nuvem
+O GitHub Actions compila os APKs debug dos módulos `:app` e `:camera`. Abra a aba **Actions**, selecione a execução mais recente e baixe o artefato **Camera-AI-Pro-APK**.
+
+## Limites e permissões
+- O app não substitui à força o aplicativo de câmera do sistema; pode ser escolhido como câmera padrão apenas onde o Android oferecer essa opção.
+- Resolução e FPS dependem dos modos realmente expostos pelo hardware e pelo driver Motorola.
+- Gravação de tela exige consentimento explícito do usuário do Android em cada sessão.
+- A gravação de tela com prévia de câmera captura o que aparece no ecrã; não é composição profissional de duas fontes de vídeo independentes.
+- O Moto G24 pode limitar resolução, taxa de quadros e processamento simultâneo por memória, temperatura e capacidades do chipset.
 
 ## Segurança
-Projetos importados são código não confiável. O app não executa scripts automaticamente. A primeira versão apenas importa e analisa arquivos.
-
-## Compilação remota
-O workflow usa GitHub Actions para compilar sem computador local. Em caso de indisponibilidade temporária do Maven Central, o processo utiliza um espelho Maven e tenta novamente até três vezes.
+A câmera, o microfone e a captura de tela só são iniciados por ações explícitas do usuário. O serviço de gravação de tela usa notificação persistente do Android.
