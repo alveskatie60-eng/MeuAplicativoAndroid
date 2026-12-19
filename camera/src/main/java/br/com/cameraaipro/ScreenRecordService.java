@@ -8,6 +8,10 @@ import android.media.MediaRecorder;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.*;
+import android.content.ContentValues;
+import android.provider.MediaStore;
+import android.net.Uri;
+import android.content.ContentResolver;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
 import java.io.File;
@@ -22,6 +26,8 @@ public class ScreenRecordService extends Service {
     private VirtualDisplay display;
     private MediaRecorder recorder;
     private File output;
+    private Uri outputUri;
+    private ParcelFileDescriptor outputDescriptor;
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) { stopRecording(); return START_NOT_STICKY; }
@@ -48,14 +54,21 @@ public class ScreenRecordService extends Service {
         wm.getDefaultDisplay().getRealMetrics(metrics);
         int width = metrics.widthPixels & ~1, height = metrics.heightPixels & ~1;
         int density = metrics.densityDpi;
-        File dir = new File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "CameraAIPro");
-        if (!dir.exists()) dir.mkdirs();
-        output = new File(dir, "Tela_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4");
+        String fileName = "Tela_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
+        values.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Camera AI Pro");
+        if (Build.VERSION.SDK_INT >= 29) values.put(MediaStore.Video.Media.IS_PENDING, 1);
+        outputUri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+        if (outputUri == null) throw new IllegalStateException("Não foi possível criar o arquivo de vídeo.");
+        outputDescriptor = getContentResolver().openFileDescriptor(outputUri, "w");
+        if (outputDescriptor == null) throw new IllegalStateException("Não foi possível abrir o arquivo de vídeo.");
         recorder = new MediaRecorder(this);
         recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
         recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
         recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-        recorder.setOutputFile(output.getAbsolutePath());
+        recorder.setOutputFile(outputDescriptor.getFileDescriptor());
         recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
         recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
         recorder.setVideoEncodingBitRate(8_000_000);
