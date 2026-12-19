@@ -1,0 +1,87 @@
+package br.com.cameraaipro;
+
+import android.app.*;
+import android.content.*;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.MediaRecorder;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.os.*;
+import android.util.DisplayMetrics;
+import android.view.WindowManager;
+import java.io.File;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+public class ScreenRecordService extends Service {
+    public static final String ACTION_START = "br.com.cameraaipro.SCREEN_START";
+    public static final String ACTION_STOP = "br.com.cameraaipro.SCREEN_STOP";
+    private MediaProjection projection;
+    private VirtualDisplay display;
+    private MediaRecorder recorder;
+    private File output;
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) { stopRecording(); return START_NOT_STICKY; }
+        if (intent == null) return START_NOT_STICKY;
+        createChannel();
+        startForeground(71, new Notification.Builder(this, "screen_capture")
+                .setContentTitle("Câmera AI Pro Studio")
+                .setContentText("Gravação de tela em andamento")
+                .setSmallIcon(android.R.drawable.presence_video_online)
+                .setOngoing(true).build(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+        int resultCode = intent.getIntExtra("resultCode", Activity.RESULT_CANCELED);
+        Intent data = intent.getParcelableExtra("data");
+        if (data == null || resultCode != Activity.RESULT_OK) { stopSelf(); return START_NOT_STICKY; }
+        try { startRecording(resultCode, data); }
+        catch (Exception e) { stopSelf(); }
+        return START_NOT_STICKY;
+    }
+
+    private void startRecording(int resultCode, Intent data) throws Exception {
+        MediaProjectionManager manager = (MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
+        projection = manager.getMediaProjection(resultCode, data);
+        DisplayMetrics metrics = new DisplayMetrics();
+        WindowManager wm = (WindowManager)getSystemService(WINDOW_SERVICE);
+        wm.getDefaultDisplay().getRealMetrics(metrics);
+        int width = metrics.widthPixels & ~1, height = metrics.heightPixels & ~1;
+        int density = metrics.densityDpi;
+        File dir = new File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "CameraAIPro");
+        if (!dir.exists()) dir.mkdirs();
+        output = new File(dir, "Tela_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4");
+        recorder = new MediaRecorder(this);
+        recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
+        recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
+        recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+        recorder.setOutputFile(output.getAbsolutePath());
+        recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
+        recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+        recorder.setVideoEncodingBitRate(8_000_000);
+        recorder.setVideoFrameRate(30);
+        recorder.setVideoSize(width, height);
+        recorder.prepare();
+        display = projection.createVirtualDisplay("CameraAIProScreen", width, height, density,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, recorder.getSurface(), null, null);
+        recorder.start();
+    }
+
+    private void stopRecording() {
+        try { if (recorder != null) { recorder.stop(); recorder.reset(); recorder.release(); } } catch (Exception ignored) {}
+        recorder = null;
+        if (display != null) { display.release(); display = null; }
+        if (projection != null) { projection.stop(); projection = null; }
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+
+    private void createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel("screen_capture", "Gravação de tela", NotificationManager.IMPORTANCE_LOW);
+            ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(channel);
+        }
+    }
+    @Override public void onDestroy() { stopRecording(); super.onDestroy(); }
+    @Override public android.os.IBinder onBind(Intent intent) { return null; }
+}
