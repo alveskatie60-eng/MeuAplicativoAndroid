@@ -10,6 +10,7 @@ import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import android.view.Gravity;
 import android.widget.Button;
@@ -234,7 +235,8 @@ public class MainActivity extends ComponentActivity {
         }
     }
 
-    private File audioFile;
+    private Uri audioUri;
+    private ParcelFileDescriptor audioDescriptor;
     private void toggleAudioRecording() {
         try {
             if (audioRecording) {
@@ -242,26 +244,39 @@ public class MainActivity extends ComponentActivity {
                 audioRecorder.reset();
                 audioRecorder.release();
                 audioRecorder = null;
+                if (audioDescriptor != null) { audioDescriptor.close(); audioDescriptor = null; }
+                if (audioUri != null) {
+                    ContentValues done = new ContentValues();
+                    if (android.os.Build.VERSION.SDK_INT >= 29) done.put(MediaStore.Audio.Media.IS_PENDING, 0);
+                    getContentResolver().update(audioUri, done, null, null);
+                    audioUri = null;
+                }
                 audioRecording = false;
                 audioButton.setText("GRAVAR ÁUDIO");
-                status.setText("Áudio salvo em " + audioFile.getAbsolutePath());
+                status.setText("Áudio salvo em Música/Camera AI Pro.");
                 return;
             }
-            File dir = new File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "CameraAIPro");
-            if (!dir.exists()) dir.mkdirs();
-            audioFile = new File(dir, "Voz_" + stamp() + ".m4a");
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, "Voz_" + stamp() + ".m4a");
+            values.put(MediaStore.MediaColumns.MIME_TYPE, "audio/mp4");
+            values.put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Camera AI Pro");
+            if (android.os.Build.VERSION.SDK_INT >= 29) values.put(MediaStore.Audio.Media.IS_PENDING, 1);
+            audioUri = getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values);
+            if (audioUri == null) throw new IllegalStateException("Não foi possível criar o arquivo de áudio.");
+            audioDescriptor = getContentResolver().openFileDescriptor(audioUri, "w");
+            if (audioDescriptor == null) throw new IllegalStateException("Não foi possível abrir o arquivo de áudio.");
             audioRecorder = new MediaRecorder();
             audioRecorder.setAudioSource(MediaRecorder.AudioSource.MIC);
             audioRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
             audioRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
             audioRecorder.setAudioEncodingBitRate(192000);
             audioRecorder.setAudioSamplingRate(48000);
-            audioRecorder.setOutputFile(audioFile.getAbsolutePath());
+            audioRecorder.setOutputFile(audioDescriptor.getFileDescriptor());
             audioRecorder.prepare();
             audioRecorder.start();
             audioRecording = true;
             audioButton.setText("PARAR ÁUDIO");
-            status.setText("Gravando áudio em alta qualidade.");
+            status.setText("Gravando áudio em AAC 48 kHz.");
         } catch (Exception e) {
             audioRecording = false;
             status.setText("Não foi possível gravar áudio: " + e.getMessage());
