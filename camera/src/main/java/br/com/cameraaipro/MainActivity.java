@@ -284,11 +284,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void openEditor() {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.setType("video/*");
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        startActivity(i);
-        Toast.makeText(this, "Selecione um vídeo. O editor interno com linha do tempo está em desenvolvimento.", Toast.LENGTH_LONG).show();
+        startActivity(new Intent(this, EditorActivity.class));
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
