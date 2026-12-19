@@ -9,15 +9,16 @@ Este repositório contém dois aplicativos Android independentes:
 - Gravação de vídeo com áudio pela câmera.
 - Seleção automática da maior qualidade de vídeo suportada pelo dispositivo, com fallback.
 - Alternância entre câmera frontal e traseira.
-- Gravação de áudio AAC pelo microfone.
+- Gravação de áudio AAC 48 kHz / 192 kbps pelo microfone, salva em Música/Camera AI Pro.
 - Gravação de tela usando MediaProjection e serviço em primeiro plano.
 - Gravação de tela enquanto a prévia da câmera permanece aberta, permitindo capturar a tela e a imagem da câmera na mesma gravação.
-- Salvamento de fotos e vídeos de câmera e tela na galeria Android.
+- Salvamento de fotos, vídeos de câmera, gravações de tela e áudios na biblioteca de mídia Android.
+- Editor interno inicial para selecionar um vídeo, definir início/fim em segundos e exportar um trecho sem recodificação quando o contêiner e os codecs permitirem.
 
 ## Recursos planejados, ainda não implementados
 - Auto-Tune real com detecção de pitch e correção por escala.
 - Processamento vocal em tempo real, reverb, compressor e equalizador.
-- Editor interno com timeline, cortes, trilhas e exportação.
+- Editor avançado com timeline multipista, transições, legendas, filtros, edição de áudio e exportação configurável.
 - Embelezamento facial e aprimoramento por IA.
 - Biblioteca interna de projetos e gravações.
 
