@@ -146,7 +146,7 @@ public class MainActivity extends ComponentActivity {
                 Recorder recorder = new Recorder.Builder()
                         .setQualitySelector(QualitySelector.fromOrderedList(
                                 Arrays.asList(Quality.UHD, Quality.FHD, Quality.HD, Quality.SD),
-                                QualitySelector.FALLBACK_STRATEGY_LOWER)).build();
+                                QualitySelector.FALLBACK_STRATEGY_LOWER_QUALITY)).build();
                 videoCapture = VideoCapture.withOutput(recorder);
                 provider.unbindAll();
                 provider.bindToLifecycle(this, selector, preview, imageCapture, videoCapture);
