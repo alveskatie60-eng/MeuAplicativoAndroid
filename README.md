@@ -1,38 +1,59 @@
-# CompilaTudo Android + Câmera AI Pro Studio
+# CAMERA AI PRO STUDIO
 
-Este repositório contém dois aplicativos Android independentes:
-- **CompilaTudo**: importa e analisa projetos Android e outros projetos.
-- **Câmera AI Pro Studio**: aplicativo de câmera e criação de conteúdo para Android, com foco em compatibilidade com o Motorola Moto G24.
+Aplicativo Android de captura e criação de conteúdo, em desenvolvimento para Android 14 e aparelhos como o Motorola Moto G24.
 
-## Câmera AI Pro Studio — recursos já implementados no código
-- Captura de fotos usando CameraX com prioridade para qualidade.
-- Gravação de vídeo com áudio pela câmera.
-- Seleção automática da maior qualidade de vídeo suportada pelo dispositivo, com fallback.
-- Alternância entre câmera frontal e traseira.
-- Gravação de áudio AAC 48 kHz / 192 kbps pelo microfone, salva em Música/Camera AI Pro.
-- Gravação de tela usando MediaProjection e serviço em primeiro plano.
-- Gravação de tela enquanto a prévia da câmera permanece aberta, permitindo capturar a tela e a imagem da câmera na mesma gravação.
-- Salvamento de fotos, vídeos de câmera, gravações de tela e áudios na biblioteca de mídia Android.
-- Editor interno inicial para selecionar um vídeo, definir início/fim em segundos e exportar um trecho sem recodificação quando o contêiner e os codecs permitirem.
+Este repositório contém dois aplicativos independentes:
+- **camera**: CAMERA AI PRO STUDIO.
+- **app**: CompilaTudo, ferramenta separada de importação e análise de projetos ZIP.
 
-## Recursos planejados, ainda não implementados
-- Auto-Tune real com detecção de pitch e correção por escala.
-- Processamento vocal em tempo real, reverb, compressor e equalizador.
-- Editor avançado com timeline multipista, transições, legendas, filtros, edição de áudio e exportação configurável.
-- Embelezamento facial e aprimoramento por IA.
-- Biblioteca interna de projetos e gravações.
+## Recursos presentes no código do módulo camera
+- Pré-visualização com CameraX.
+- Alternância entre câmera traseira e frontal.
+- Captura de fotos JPEG com prioridade à qualidade.
+- Gravação de vídeo com áudio AAC quando permitido pelo dispositivo.
+- Gravação de áudio M4A/AAC.
+- Captura de tela por MediaProjection, com gravação MP4/H.264.
+- Editor inicial para corte de vídeo sem recodificação quando o formato permite.
 
-Esses recursos planejados não devem ser considerados disponíveis até que sejam implementados e testados.
+## Recursos ainda não concluídos
+- Autotune real com detecção de pitch, correção por escala e processamento vocal em tempo real.
+- Reverb, compressor, equalizador e monitoramento vocal.
+- Embelezamento facial por IA.
+- Editor multipista de vídeo e áudio, filtros, transições, legendas e exportação avançada.
+- Câmera flutuante/overlay sobre outros aplicativos.
+- Composição profissional de câmera e captura de tela como duas fontes independentes, com áudio sincronizado.
+- Testes instrumentados em aparelhos físicos, incluindo Moto G24.
+- Assinatura de release, política de privacidade, ficha da loja e publicação.
 
-## Compilação na nuvem
-O GitHub Actions compila os APKs debug dos módulos `:app` e `:camera`. Abra a aba **Actions**, selecione a execução mais recente e baixe o artefato **Camera-AI-Pro-APK**.
+Não considere recursos pendentes como disponíveis no aplicativo.
 
-## Limites e permissões
-- O app não substitui à força o aplicativo de câmera do sistema; pode ser escolhido como câmera padrão apenas onde o Android oferecer essa opção.
-- Resolução e FPS dependem dos modos realmente expostos pelo hardware e pelo driver Motorola.
-- Gravação de tela exige consentimento explícito do usuário do Android em cada sessão.
-- A gravação de tela com prévia de câmera captura o que aparece no ecrã; não é composição profissional de duas fontes de vídeo independentes.
-- O Moto G24 pode limitar resolução, taxa de quadros e processamento simultâneo por memória, temperatura e capacidades do chipset.
+## Limites técnicos
+- O app complementa a câmera nativa; não a substitui à força.
+- Resolução e FPS dependem dos modos expostos pelo hardware e pelo driver Motorola.
+- A captura de tela exige consentimento explícito do Android em cada sessão.
+- A gravação de tela captura o que está visível no ecrã, incluindo a prévia da câmera quando ela permanece aberta. Não é composição de duas fontes de vídeo independentes.
+- O Moto G24 pode limitar resolução, FPS e processamento simultâneo por memória, temperatura e chipset.
 
-## Segurança
-A câmera, o microfone e a captura de tela só são iniciados por ações explícitas do usuário. O serviço de gravação de tela usa notificação persistente do Android.
+## Compilação
+Requisitos: JDK 17, Gradle 8.9, Android SDK Platform 35 e Build Tools 35.0.0.
+
+```bash
+gradle --no-daemon :camera:assembleDebug
+gradle --no-daemon :app:assembleDebug
+```
+
+O workflow em `.github/workflows/android.yml` compila os APKs debug e publica os artefatos **Camera-AI-Pro-APK** e **CompilaTudo-debug-apk** na execução do GitHub Actions.
+
+Caminhos esperados:
+- `camera/build/outputs/apk/debug/camera-debug.apk`
+- `app/build/outputs/apk/debug/app-debug.apk`
+
+## Critérios para lançamento
+O APK debug não é versão de produção. Antes de lançamento público, é necessário:
+1. Concluir e testar as funcionalidades anunciadas.
+2. Corrigir falhas de compilação e executar testes funcionais em hardware real.
+3. Revisar permissões, privacidade, retenção e exclusão de arquivos.
+4. Preparar ícone, identidade, acessibilidade e compatibilidade de telas.
+5. Configurar chave de assinatura segura e gerar APK/AAB release assinado.
+6. Preparar política de privacidade, classificação etária, ficha da loja e materiais de suporte.
+7. Publicar e monitorar falhas e avaliações.
