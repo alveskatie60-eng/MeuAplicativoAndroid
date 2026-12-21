@@ -1,59 +1,79 @@
-# CAMERA AI PRO STUDIO
+# CompilaTudo
 
-Aplicativo Android de captura e criação de conteúdo, em desenvolvimento para Android 14 e aparelhos como o Motorola Moto G24.
+Aplicativo Android para importar, identificar e preparar projetos de software para compilação, com foco em uso pelo próprio celular.
 
-Este repositório contém dois aplicativos independentes:
-- **camera**: CAMERA AI PRO STUDIO.
-- **app**: CompilaTudo, ferramenta separada de importação e análise de projetos ZIP.
+## Estado atual
 
-## Recursos presentes no código do módulo camera
-- Pré-visualização com CameraX.
-- Alternância entre câmera traseira e frontal.
-- Captura de fotos JPEG com prioridade à qualidade.
-- Gravação de vídeo com áudio AAC quando permitido pelo dispositivo.
-- Gravação de áudio M4A/AAC.
-- Captura de tela por MediaProjection, com gravação MP4/H.264.
-- Editor inicial para corte de vídeo sem recodificação quando o formato permite.
+**Versão em desenvolvimento: 0.1.0**
 
-## Recursos ainda não concluídos
-- Autotune real com detecção de pitch, correção por escala e processamento vocal em tempo real.
-- Reverb, compressor, equalizador e monitoramento vocal.
-- Embelezamento facial por IA.
-- Editor multipista de vídeo e áudio, filtros, transições, legendas e exportação avançada.
-- Câmera flutuante/overlay sobre outros aplicativos.
-- Composição profissional de câmera e captura de tela como duas fontes independentes, com áudio sincronizado.
-- Testes instrumentados em aparelhos físicos, incluindo Moto G24.
-- Assinatura de release, política de privacidade, ficha da loja e publicação.
+O módulo `app` contém uma primeira implementação funcional de:
 
-Não considere recursos pendentes como disponíveis no aplicativo.
+- Seleção de projetos no armazenamento acessível pelo Android.
+- Importação e extração de arquivos ZIP.
+- Proteção contra caminhos maliciosos no conteúdo do ZIP (zip-slip).
+- Limites de segurança para quantidade de entradas e volume extraído.
+- Identificação inicial de linguagens, motores e manifestos de build.
+- Exibição da pasta privada onde o projeto foi importado.
+- Análise sem executar scripts ou código do projeto importado.
 
-## Limites técnicos
-- O app complementa a câmera nativa; não a substitui à força.
-- Resolução e FPS dependem dos modos expostos pelo hardware e pelo driver Motorola.
-- A captura de tela exige consentimento explícito do Android em cada sessão.
-- A gravação de tela captura o que está visível no ecrã, incluindo a prévia da câmera quando ela permanece aberta. Não é composição de duas fontes de vídeo independentes.
-- O Moto G24 pode limitar resolução, FPS e processamento simultâneo por memória, temperatura e chipset.
+## O que ainda não está implementado
 
-## Compilação
-Requisitos: JDK 17, Gradle 8.9, Android SDK Platform 35 e Build Tools 35.0.0.
+Esta versão **não compila automaticamente o projeto ZIP importado**. Também não oferece ainda:
 
-```bash
-gradle --no-daemon :camera:assembleDebug
-gradle --no-daemon :app:assembleDebug
-```
+- Extração de arquivos RAR.
+- Resolução automática de dependências e instalação dinâmica de toolchains.
+- Compilação de projetos Android, Flutter, React Native, jogos ou projetos nativos arbitrários.
+- Execução isolada de código importado.
+- Envio automático de projetos para um serviço de compilação na nuvem.
+- Download e instalação do APK gerado a partir do próprio aplicativo.
+- Edição integrada de código, terminal ou depuração.
 
-O workflow em `.github/workflows/android.yml` compila os APKs debug e publica os artefatos **Camera-AI-Pro-APK** e **CompilaTudo-debug-apk** na execução do GitHub Actions.
+A identificação de um manifesto (por exemplo, `build.gradle`) não significa que o projeto já esteja pronto para compilar.
 
-Caminhos esperados:
-- `camera/build/outputs/apk/debug/camera-debug.apk`
-- `app/build/outputs/apk/debug/app-debug.apk`
+## Compilação do próprio CompilaTudo
+
+O repositório contém um workflow do GitHub Actions em `.github/workflows/android.yml`. Ele compila somente o módulo `:app`, usando:
+
+- JDK 17
+- Gradle 8.9
+- Android SDK Platform 35
+- Android Build Tools 35.0.0
+
+A compilação pode ser iniciada por um push que altere arquivos relevantes ou manualmente pela aba **Actions** do GitHub.
+
+Quando a execução terminar com sucesso, o APK de depuração ficará disponível no artefato:
+
+`CompilaTudo-debug-apk`
+
+O artefato é temporário e tem retenção configurada de 14 dias. APK debug é destinado a testes; não é uma versão assinada para distribuição pública.
+
+## Arquitetura planejada
+
+A evolução do produto deve separar responsabilidades:
+
+1. **Aplicativo Android:** importação, gerenciamento, inspeção e preparação dos projetos.
+2. **Orquestrador de builds:** envio controlado do projeto e acompanhamento do estado da compilação.
+3. **Executor em nuvem:** ambiente isolado com SDKs e toolchains compatíveis com o projeto.
+4. **Diagnóstico:** coleta de logs, classificação de falhas e orientação para correção.
+5. **Central de artefatos:** disponibilização segura de APKs/AABs e histórico de builds.
+
+Não se deve colocar tokens permanentes de GitHub ou credenciais de serviço dentro do APK. A integração com builds na nuvem precisa de autenticação e gerenciamento seguro de credenciais.
 
 ## Critérios para lançamento
-O APK debug não é versão de produção. Antes de lançamento público, é necessário:
-1. Concluir e testar as funcionalidades anunciadas.
-2. Corrigir falhas de compilação e executar testes funcionais em hardware real.
-3. Revisar permissões, privacidade, retenção e exclusão de arquivos.
-4. Preparar ícone, identidade, acessibilidade e compatibilidade de telas.
-5. Configurar chave de assinatura segura e gerar APK/AAB release assinado.
-6. Preparar política de privacidade, classificação etária, ficha da loja e materiais de suporte.
-7. Publicar e monitorar falhas e avaliações.
+
+Antes de uma versão pública, ainda será necessário:
+
+1. Implementar e testar a compilação de projetos importados em executor isolado.
+2. Criar integração segura entre o aplicativo e o serviço de builds.
+3. Testar importação, cancelamento, falhas, projetos grandes e recuperação de estado.
+4. Validar instalação e funcionamento em aparelhos reais, incluindo o Moto G24.
+5. Revisar permissões, armazenamento, privacidade e tratamento de arquivos.
+6. Configurar assinatura de release e gerar APK/AAB de produção.
+7. Preparar política de privacidade, acessibilidade, compatibilidade e materiais de publicação.
+
+## Estrutura do repositório
+
+- `app/`: aplicativo CompilaTudo.
+- `camera/`: módulo separado, fora do pipeline de compilação do CompilaTudo.
+
+O módulo `camera` não faz parte do escopo funcional do CompilaTudo.
