@@ -76,44 +76,80 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode!=PICK_ARCHIVE || resultCode!=RESULT_OK || data==null || data.getData()==null) return;
-        Uri uri=data.getData();
-        try {
-            String name=getName(uri);
-            if(name.toLowerCase(Locale.ROOT).endsWith(".rar")) {
-                status.setText("RAR reconhecido: "+name+". A extração RAR ainda não está habilitada nesta versão.");
-                Toast.makeText(this,"Suporte RAR será adicionado em uma próxima versão.",Toast.LENGTH_LONG).show(); return;
+        final Uri uri=data.getData();
+        final String name=getName(uri);
+        String lower=name.toLowerCase(Locale.ROOT);
+        if(lower.endsWith(".rar")) {
+            status.setText("RAR reconhecido: "+name+". A extração RAR ainda não está habilitada.");
+            Toast.makeText(this,"Este formato ainda não é suportado.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        if(!lower.endsWith(".zip")) {
+            status.setText("Formato não reconhecido. Selecione um arquivo .zip.");
+            return;
+        }
+        results.removeAllViews();
+        status.setText("Importando e analisando "+name+"…");
+        new Thread(() -> {
+            File dir=new File(getFilesDir(),"projects/"+System.currentTimeMillis());
+            try {
+                if(!dir.mkdirs() && !dir.isDirectory()) throw new IOException("Não foi possível criar a pasta do projeto.");
+                int count=extractZip(uri,dir);
+                runOnUiThread(() -> {
+                    filesFound=count;
+                    analyze(dir,name);
+                });
+            } catch(Exception e) {
+                deleteTree(dir);
+                final String message=e.getMessage()==null?"erro desconhecido":e.getMessage();
+                runOnUiThread(() -> status.setText("Falha ao importar: "+message));
             }
-            if(!name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
-                status.setText("Formato não reconhecido. Selecione um arquivo .zip."); return;
-            }
-            File dir=new File(getFilesDir(),"projects/"+System.currentTimeMillis()); if(!dir.mkdirs() && !dir.isDirectory()) throw new IOException("Não foi possível criar a pasta do projeto.");
-            extractZip(uri,dir);
-            analyze(dir,name);
-        } catch(Exception e) { status.setText("Falha ao importar: "+e.getMessage()); }
+        }).start();
     }
     private String getName(Uri uri) {
         String name="projeto.zip"; Cursor c=getContentResolver().query(uri,null,null,null,null);
         if(c!=null) { try { if(c.moveToFirst()) { int ix=c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if(ix>=0) name=c.getString(ix); } } finally { c.close(); } }
         return name;
     }
-    private void extractZip(Uri uri,File root) throws IOException {
-        filesFound=0; byte[] buffer=new byte[8192]; long total=0; int entries=0;
-        try(InputStream raw=getContentResolver().openInputStream(uri); ZipInputStream zis=new ZipInputStream(new BufferedInputStream(raw))) {
-            if(raw==null) throw new IOException("Arquivo vazio ou inacessível.");
+    private int extractZip(Uri uri,File root) throws IOException {
+        byte[] buffer=new byte[8192]; long total=0; int entries=0; int extracted=0;
+        InputStream raw=getContentResolver().openInputStream(uri);
+        if(raw==null) throw new IOException("Arquivo vazio ou inacessível.");
+        try(ZipInputStream zis=new ZipInputStream(new BufferedInputStream(raw))) {
             ZipEntry entry;
             while((entry=zis.getNextEntry())!=null) {
                 if(++entries>10000) throw new IOException("Limite de 10.000 itens excedido.");
                 File out=new File(root,entry.getName());
                 String base=root.getCanonicalPath()+File.separator;
-                if(!out.getCanonicalPath().startsWith(base)) throw new IOException("Arquivo ZIP contém caminho inseguro.");
-                if(entry.isDirectory()) { out.mkdirs(); continue; }
-                File parent=out.getParentFile(); if(parent!=null) parent.mkdirs();
-                try(FileOutputStream fos=new FileOutputStream(out)) {
-                    int n; while((n=zis.read(buffer))>0) { total+=n; if(total>300L*1024L*1024L) throw new IOException("Projeto excede o limite de extração de 300 MB."); fos.write(buffer,0,n); }
+                if(!out.getCanonicalPath().startsWith(base)) throw new IOException("O ZIP contém um caminho inseguro.");
+                if(entry.isDirectory()) {
+                    if(!out.isDirectory() && !out.mkdirs()) throw new IOException("Não foi possível criar uma pasta do projeto.");
+                    continue;
                 }
-                filesFound++;
+                File parent=out.getParentFile();
+                if(parent!=null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("Não foi possível criar uma pasta interna.");
+                try(FileOutputStream fos=new FileOutputStream(out)) {
+                    int n;
+                    while((n=zis.read(buffer))!=-1) {
+                        if(n==0) continue;
+                        total+=n;
+                        if(total>300L*1024L*1024L) throw new IOException("Projeto excede o limite de extração de 300 MB.");
+                        fos.write(buffer,0,n);
+                    }
+                }
+                extracted++;
             }
         }
+        if(extracted==0) throw new IOException("O ZIP não contém arquivos.");
+        return extracted;
+    }
+    private void deleteTree(File file) {
+        if(file==null || !file.exists()) return;
+        if(file.isDirectory()) {
+            File[] children=file.listFiles();
+            if(children!=null) for(File child:children) deleteTree(child);
+        }
+        file.delete();
     }
     private void analyze(File dir,String archive) {
         results.removeAllViews(); Set<String> langs=new TreeSet<>(); Set<String> builds=new TreeSet<>(); Set<String> engines=new TreeSet<>(); ArrayList<String> samples=new ArrayList<>();
@@ -122,9 +158,24 @@ public class MainActivity extends Activity {
         addResult("LINGUAGENS: "+(langs.isEmpty()?"Não identificadas":join(langs)));
         addResult("MOTORES / FRAMEWORKS: "+(engines.isEmpty()?"Não identificados":join(engines)));
         addResult("SISTEMAS DE BUILD: "+(builds.isEmpty()?"Nenhum manifesto conhecido":join(builds)));
+        boolean androidManifest=findNamedFile(dir,"AndroidManifest.xml",0);
+        boolean gradleWrapper=new File(dir,"gradlew").exists() || findNamedFile(dir,"gradlew",0);
+        if(androidManifest && builds.contains("Gradle/Android")) addResult("PROJETO ANDROID: estrutura Android reconhecida.");
+        else if(builds.contains("Gradle/Android")) addResult("PROJETO GRADLE: identificado; confirme se é um projeto Android.");
+        if(gradleWrapper) addResult("GRADLE WRAPPER: encontrado no projeto.");
         addResult("PASTA PRIVADA: "+dir.getAbsolutePath());
         addResult("ARQUIVOS DE EXEMPLO: "+(samples.isEmpty()?"Nenhum":join(samples)));
         addResult("PRÓXIMA ETAPA: verificar dependências e toolchain antes de compilar. Nenhum script foi executado.");
+    }
+    private boolean findNamedFile(File dir,String target,int depth) {
+        if(depth>16 || dir==null || !dir.isDirectory()) return false;
+        File[] files=dir.listFiles();
+        if(files==null) return false;
+        for(File file:files) {
+            if(file.isFile() && file.getName().equalsIgnoreCase(target)) return true;
+            if(file.isDirectory() && findNamedFile(file,target,depth+1)) return true;
+        }
+        return false;
     }
     private String join(Collection<String> c) { StringBuilder b=new StringBuilder(); for(String s:c){if(b.length()>0)b.append(", ");b.append(s);} return b.toString(); }
     private void scan(File root,File dir,Set<String> langs,Set<String> builds,Set<String> engines,List<String> samples,int depth) {
