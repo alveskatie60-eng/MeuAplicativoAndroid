@@ -5,10 +5,12 @@ Este serviço é um primeiro executor remoto para projetos **Android Gradle** qu
 ## Limites atuais
 
 - ZIP até 100 MB; extração até 300 MB e 10.000 entradas.
-- Somente Android Gradle com Gradle Wrapper.
+- Android Gradle com Gradle Wrapper, na raiz do ZIP ou dentro de uma única pasta de projeto.
 - Gera APK de depuração (`assembleDebug`), não AAB nem release assinada.
+- Fila local limitada a dois jobs (um executando e um aguardando); somente um worker compila por vez.
 - Sem fila distribuída, autenticação por usuário, cobrança, retenção automática ou integração no app Android.
 - O container de build tem limites de memória/CPU/processos, filesystem somente leitura fora do workspace/tmpfs e remove capabilities. A rede é habilitada para baixar dependências Gradle; isso ainda exige política de egress/isolamento adicional antes de produção.
+- Jobs em andamento são marcados como interrompidos após reinicialização do serviço; containers órfãos identificados pelo rótulo do produto são removidos.
 - O serviço monta o socket Docker do host. Portanto, o serviço API é componente de alta confiança e **não deve ser exposto diretamente à internet**. Use-o apenas em servidor dedicado, atrás de proxy TLS/firewall, com chave forte e controle de acesso.
 - Este MVP não é adequado para multi-tenant nem para projetos não confiáveis em produção sem hardening, isolamento por VM/microVM, quotas, logs estruturados e revisão de segurança independente.
 
