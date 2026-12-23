@@ -89,3 +89,10 @@ O módulo `camera` agora possui uma primeira função de seleção automática d
 - Preenche os tempos de início e fim para revisão antes da exportação.
 
 **Limitações:** essa seleção é uma heurística de movimento, não reconhecimento semântico de ações ou compreensão por IA. Não cria ainda uma montagem de vários vídeos, não sincroniza música e não aplica correção de cor ou estabilização. O comportamento precisa ser compilado e validado em aparelho real antes de ser considerado funcional em produção.
+
+
+## Serviço de compilação na nuvem (MVP técnico)
+
+Foi adicionado o diretório `build-service/` com uma primeira implementação de API para receber projetos ZIP, validar caminhos e limites, executar projetos Android Gradle com Gradle Wrapper em containers descartáveis e disponibilizar APK debug. Consulte `build-service/README.md` para arquitetura, configuração e limites.
+
+**Importante:** o serviço é código-fonte, ainda não está hospedado nem conectado ao aplicativo. O MVP suporta apenas Android Gradle com `gradlew`; não compila ainda Flutter, React Native, iOS ou projetos arbitrários. O serviço exige servidor Linux dedicado com Docker e configuração segura. Não publique a API diretamente na internet nem inclua a chave de serviço no APK. O executor ainda precisa de hardening e revisão de segurança antes de aceitar projetos de terceiros em produção.
