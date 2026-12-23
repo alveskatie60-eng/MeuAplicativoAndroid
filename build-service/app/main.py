@@ -80,8 +80,17 @@ def worker(job_id: str, project: Path):
     try:
         con.execute("UPDATE jobs SET status='building', message=? WHERE id=?", ("Build Android iniciado.", job_id))
         con.commit()
-        if not (project / "gradlew").is_file():
+        wrappers = [p for p in project.rglob("gradlew") if p.is_file() and ".gradle" not in p.parts and "build" not in p.parts]
+        if not wrappers:
             raise RuntimeError("Gradle Wrapper não encontrado. Esta versão exige um projeto Android Gradle com gradlew.")
+        if len(wrappers) > 1:
+            raise RuntimeError("Mais de um Gradle Wrapper foi encontrado. Envie somente um projeto por ZIP.")
+        build_root = wrappers[0].parent
+        wrapper_properties = build_root / "gradle" / "wrapper" / "gradle-wrapper.properties"
+        if wrapper_properties.is_file():
+            properties = wrapper_properties.read_text(encoding="utf-8", errors="replace")
+            if "distributionUrl=https://" not in properties:
+                raise RuntimeError("O Gradle Wrapper precisa usar uma distribuição HTTPS.")
         for item in [project, *project.rglob("*")]:
             try:
                 item.chmod(0o777 if item.is_dir() else 0o666)
