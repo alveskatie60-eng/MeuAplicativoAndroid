@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
     private LinearLayout results;
     private TextView status;
     private int filesFound = 0;
+    private String latestReport = "";
 
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
     private GradientDrawable shape(int color, int radius) {
@@ -155,17 +156,38 @@ public class MainActivity extends Activity {
         results.removeAllViews(); Set<String> langs=new TreeSet<>(); Set<String> builds=new TreeSet<>(); Set<String> engines=new TreeSet<>(); ArrayList<String> samples=new ArrayList<>();
         scan(dir,dir,langs,builds,engines,samples,0);
         status.setText("Importado: "+archive+" • "+filesFound+" arquivos analisados");
+        boolean androidManifest=findNamedFile(dir,"AndroidManifest.xml",0);
+        boolean gradleWrapper=findNamedFile(dir,"gradlew",0);
+        boolean flutter=builds.contains("Flutter/Dart");
+        boolean reactNative=builds.contains("Node.js/npm") && (findNamedFile(dir,"app.json",0) || findNamedFile(dir,"app.config.js",0) || findNamedFile(dir,"app.config.ts",0));
+        boolean android=androidManifest && builds.contains("Gradle/Android");
         addResult("LINGUAGENS: "+(langs.isEmpty()?"Não identificadas":join(langs)));
         addResult("MOTORES / FRAMEWORKS: "+(engines.isEmpty()?"Não identificados":join(engines)));
         addResult("SISTEMAS DE BUILD: "+(builds.isEmpty()?"Nenhum manifesto conhecido":join(builds)));
-        boolean androidManifest=findNamedFile(dir,"AndroidManifest.xml",0);
-        boolean gradleWrapper=new File(dir,"gradlew").exists() || findNamedFile(dir,"gradlew",0);
-        if(androidManifest && builds.contains("Gradle/Android")) addResult("PROJETO ANDROID: estrutura Android reconhecida.");
-        else if(builds.contains("Gradle/Android")) addResult("PROJETO GRADLE: identificado; confirme se é um projeto Android.");
-        if(gradleWrapper) addResult("GRADLE WRAPPER: encontrado no projeto.");
+        if(android) addResult("TIPO DE PROJETO: Android nativo (estrutura Android + Gradle).");
+        else if(flutter) addResult("TIPO DE PROJETO: Flutter/Dart. A compilação Android exigirá Flutter SDK e Android SDK.");
+        else if(reactNative) addResult("TIPO DE PROJETO: React Native/Expo provável. Confira package.json e scripts de build.");
+        else if(builds.contains("Gradle/Android")) addResult("TIPO DE PROJETO: Gradle/JVM. AndroidManifest.xml não localizado.");
+        if(gradleWrapper) addResult("GRADLE WRAPPER: encontrado. Será validado antes de qualquer execução.");
+        if(android && !gradleWrapper) addResult("ATENÇÃO: Gradle Wrapper não encontrado; o executor precisará fornecer uma versão compatível.");
         addResult("PASTA PRIVADA: "+dir.getAbsolutePath());
         addResult("ARQUIVOS DE EXEMPLO: "+(samples.isEmpty()?"Nenhum":join(samples)));
-        addResult("PRÓXIMA ETAPA: verificar dependências e toolchain antes de compilar. Nenhum script foi executado.");
+        String recommendation = android ? "Próximo executor: Android Gradle (JDK 17 + Android SDK)." :
+            flutter ? "Próximo executor: Flutter (Flutter SDK + Android SDK)." :
+            reactNative ? "Próximo executor: Node.js + React Native/Expo + Android SDK." :
+            "Próximo passo: identificar o executor compatível; este projeto ainda não pode ser compilado aqui.";
+        addResult("RECOMENDAÇÃO: "+recommendation);
+        addResult("SEGURANÇA: nenhum script, Gradle task ou código importado foi executado.");
+        latestReport = "RELATÓRIO COMPILATUDO\\nProjeto: "+archive+"\\nArquivos extraídos: "+filesFound+
+            "\\nLinguagens: "+joinOrNone(langs)+"\\nFrameworks: "+joinOrNone(engines)+
+            "\\nSistemas de build: "+joinOrNone(builds)+"\\nAndroid nativo: "+android+
+            "\\nFlutter: "+flutter+"\\nReact Native/Expo provável: "+reactNative+
+            "\\nGradle Wrapper: "+gradleWrapper+"\\nPasta privada: "+dir.getAbsolutePath()+
+            "\\nRecomendação: "+recommendation+"\\nNenhum código importado foi executado.";
+        Button share=new Button(this); share.setText("COMPARTILHAR RELATÓRIO"); share.setAllCaps(false);
+        share.setOnClickListener(v -> shareReport());
+        LinearLayout.LayoutParams shareParams=new LinearLayout.LayoutParams(-1,dp(50)); shareParams.topMargin=dp(12);
+        results.addView(share,shareParams);
     }
     private boolean findNamedFile(File dir,String target,int depth) {
         if(depth>16 || dir==null || !dir.isDirectory()) return false;
@@ -178,6 +200,14 @@ public class MainActivity extends Activity {
         return false;
     }
     private String join(Collection<String> c) { StringBuilder b=new StringBuilder(); for(String s:c){if(b.length()>0)b.append(", ");b.append(s);} return b.toString(); }
+    private String joinOrNone(Collection<String> c) { return c.isEmpty() ? "Não identificados" : join(c); }
+    private void shareReport() {
+        if(latestReport.isEmpty()) return;
+        Intent send=new Intent(Intent.ACTION_SEND); send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT,"Relatório técnico - CompilaTudo");
+        send.putExtra(Intent.EXTRA_TEXT,latestReport);
+        startActivity(Intent.createChooser(send,"Compartilhar relatório"));
+    }
     private void scan(File root,File dir,Set<String> langs,Set<String> builds,Set<String> engines,List<String> samples,int depth) {
         if(depth>16)return; File[] fs=dir.listFiles(); if(fs==null)return;
         for(File f:fs) {
