@@ -63,6 +63,9 @@ public class EditorActivity extends ComponentActivity {
         startSeconds = new EditText(this); startSeconds.setSingleLine(true); startSeconds.setInputType(2); startSeconds.setText("0"); root.addView(startSeconds);
         root.addView(label("Fim do corte (segundos)"));
         endSeconds = new EditText(this); endSeconds.setSingleLine(true); endSeconds.setInputType(2); root.addView(endSeconds);
+        Button auto = button("EDIÇÃO AUTOMÁTICA INTELIGENTE");
+        auto.setOnClickListener(v -> autoEdit());
+        root.addView(auto);
         Button export = button("EXPORTAR TRECHO");
         export.setOnClickListener(v -> exportTrim());
         root.addView(export);
@@ -82,6 +85,80 @@ public class EditorActivity extends ComponentActivity {
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         try { r.setDataSource(this, uri); return Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)); }
         catch (Exception e) { return 0; } finally { r.release(); }
+    }
+
+
+    // Análise local de movimento: escolhe automaticamente uma janela dinâmica.
+    private void autoEdit() {
+        if (source == null) { state.setText("Escolha um vídeo primeiro."); return; }
+        state.setText("Analisando movimento localmente...");
+        worker.execute(() -> {
+            try {
+                long[] range = findDynamicSegment(source);
+                runOnUiThread(() -> {
+                    startSeconds.setText(String.valueOf(range[0] / 1000000L));
+                    endSeconds.setText(String.valueOf(range[1] / 1000000L));
+                    state.setText("Trecho sugerido: " + range[0] / 1000000L + "s–" + range[1] / 1000000L + "s. Revise e toque em EXPORTAR TRECHO.");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> state.setText("Análise não concluída: " + e.getMessage()));
+            }
+        });
+    }
+
+    private long[] findDynamicSegment(Uri uri) throws Exception {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(this, uri);
+            String raw = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            long duration = raw == null ? 0 : Long.parseLong(raw);
+            if (duration < 1500) throw new IllegalStateException("Vídeo muito curto.");
+            long window = Math.min(12000, duration);
+            ArrayList<Long> times = new ArrayList<>();
+            ArrayList<Double> scores = new ArrayList<>();
+            android.graphics.Bitmap previous = null;
+            for (long t = 0; t < duration; t += 700) {
+                android.graphics.Bitmap frame = retriever.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST);
+                if (frame == null) continue;
+                android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(frame, 32, 32, true);
+                if (frame != small) frame.recycle();
+                double score = 0;
+                if (previous != null) {
+                    int[] p = new int[1024], q = new int[1024];
+                    previous.getPixels(p, 0, 32, 0, 0, 32, 32);
+                    small.getPixels(q, 0, 32, 0, 0, 32, 32);
+                    long diff = 0;
+                    for (int i = 0; i < 1024; i++) {
+                        int x = (((p[i] >> 16) & 255) * 30 + ((p[i] >> 8) & 255) * 59 + (p[i] & 255) * 11) / 100;
+                        int y = (((q[i] >> 16) & 255) * 30 + ((q[i] >> 8) & 255) * 59 + (q[i] & 255) * 11) / 100;
+                        diff += Math.abs(x - y);
+                    }
+                    score = diff / (1024.0 * 255.0);
+                    previous.recycle();
+                }
+                previous = small;
+                times.add(t);
+                scores.add(score);
+            }
+            if (previous != null) previous.recycle();
+            long best = 0;
+            double bestScore = -1;
+            for (long start = 0; start + window <= duration; start += 700) {
+                double sum = 0;
+                int n = 0;
+                for (int i = 0; i < times.size(); i++) {
+                    if (times.get(i) >= start && times.get(i) < start + window) {
+                        sum += scores.get(i);
+                        n++;
+                    }
+                }
+                double average = n == 0 ? 0 : sum / n;
+                if (average > bestScore) { bestScore = average; best = start; }
+            }
+            return new long[]{best * 1000, (best + window) * 1000};
+        } finally {
+            retriever.release();
+        }
     }
 
     private void exportTrim() {
