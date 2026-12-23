@@ -18,6 +18,7 @@ APP_ROOT = Path(os.getenv("COMPILATUDO_DATA", "/var/lib/compilatudo"))
 DB_PATH = APP_ROOT / "jobs.sqlite3"
 API_KEY = os.getenv("COMPILATUDO_API_KEY", "")
 BUILDER_IMAGE = os.getenv("COMPILATUDO_BUILDER_IMAGE", "compilatudo-android-builder:0.1")
+WORKSPACE_VOLUME = os.getenv("COMPILATUDO_WORKSPACE_VOLUME", "compilatudo-workspaces")
 MAX_UPLOAD = 100 * 1024 * 1024
 MAX_EXPANDED = 300 * 1024 * 1024
 MAX_ENTRIES = 10000
@@ -90,8 +91,8 @@ def worker(job_id: str, project: Path):
         container = client.containers.run(
             BUILDER_IMAGE,
             command=["bash", "-lc", "yes | sdkmanager --licenses >/dev/null 2>&1 || true; bash ./gradlew --no-daemon --stacktrace assembleDebug"],
-            working_dir="/workspace",
-            volumes={str(project): {"bind": "/workspace", "mode": "rw"}},
+            working_dir=f"/workspace/{job_id}/project",
+            volumes={WORKSPACE_VOLUME: {"bind": "/workspace", "mode": "rw"}},
             detach=True,
             user="1000:1000",
             network_mode="bridge",
@@ -151,9 +152,9 @@ async def create_build(file: UploadFile = File(...), authorization: str | None =
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "Arquivo acima do limite de 100 MB.")
     job_id = uuid.uuid4().hex
-    parent = Path(tempfile.mkdtemp(prefix=f"ct-{job_id}-", dir=str(APP_ROOT)))
+    parent = APP_ROOT / "workspaces" / job_id
     project = parent / "project"
-    project.mkdir()
+    project.mkdir(parents=True, exist_ok=False)
     try:
         safe_extract(data, project)
     except (ValueError, zipfile.BadZipFile, OSError) as exc:
