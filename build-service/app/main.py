@@ -3,6 +3,7 @@ import io
 import os
 import shutil
 import sqlite3
+import stat
 import tempfile
 import threading
 import time
@@ -58,12 +59,12 @@ def safe_extract(data: bytes, destination: Path):
             name = info.filename.replace("\\", "/")
             path = PurePosixPath(name)
             mode = info.external_attr >> 16
+            kind = stat.S_IFMT(mode)
             if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
                 raise ValueError("O ZIP contém caminho inseguro.")
-            if (mode & 0o170000) == 0o120000:
-                raise ValueError("Links simbólicos não são permitidos.")
-            total += info.file_size
-            if total > MAX_EXPANDED:
+            if kind not in (0, stat.S_IFREG, stat.S_IFDIR):
+                raise ValueError("O ZIP contém um tipo especial de arquivo não permitido.")
+            if total + info.file_size > MAX_EXPANDED:
                 raise ValueError("O projeto excede 300 MB descompactados.")
             target = destination.joinpath(*path.parts)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -71,7 +72,14 @@ def safe_extract(data: bytes, destination: Path):
                 target.mkdir(parents=True, exist_ok=True)
                 continue
             with archive.open(info) as source, target.open("wb") as output:
-                shutil.copyfileobj(source, output)
+                while True:
+                    chunk = source.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > MAX_EXPANDED:
+                        raise ValueError("O projeto excede 300 MB descompactados.")
+                    output.write(chunk)
     return total
 
 
@@ -198,7 +206,7 @@ async def create_build(file: UploadFile = File(...), authorization: str | None =
     project.mkdir(parents=True, exist_ok=False)
     try:
         safe_extract(data, project)
-    except (ValueError, zipfile.BadZipFile, OSError) as exc:
+    except (ValueError, zipfile.BadZipFile, OSError, RuntimeError) as exc:
         shutil.rmtree(parent, ignore_errors=True)
         raise HTTPException(400, f"ZIP inválido: {exc}")
     con = db()
