@@ -23,9 +23,11 @@ MAX_UPLOAD = 100 * 1024 * 1024
 MAX_EXPANDED = 300 * 1024 * 1024
 MAX_ENTRIES = 10000
 BUILD_TIMEOUT = 1800
+MAX_PENDING_JOBS = 2
 
 app = FastAPI(title="CompilaTudo Build API", version="0.1.0")
 lock = threading.Lock()
+build_slots = threading.BoundedSemaphore(1)
 
 
 def db():
@@ -152,6 +154,8 @@ def worker(job_id: str, project: Path):
             except Exception:
                 pass
         shutil.rmtree(project.parent, ignore_errors=True)
+        if acquired:
+            build_slots.release()
         con.close()
 
 
@@ -178,6 +182,13 @@ async def create_build(file: UploadFile = File(...), authorization: str | None =
         shutil.rmtree(parent, ignore_errors=True)
         raise HTTPException(400, f"ZIP inválido: {exc}")
     con = db()
+    con.execute("BEGIN IMMEDIATE")
+    active = con.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','building')").fetchone()[0]
+    if active >= MAX_PENDING_JOBS:
+        con.rollback()
+        con.close()
+        shutil.rmtree(parent, ignore_errors=True)
+        raise HTTPException(429, "Fila temporariamente cheia. Tente novamente quando um build terminar.")
     con.execute("INSERT INTO jobs(id,status,created,message) VALUES(?,?,?,?)",
                 (job_id, "queued", time.time(), "Projeto recebido e validado."))
     con.commit()
