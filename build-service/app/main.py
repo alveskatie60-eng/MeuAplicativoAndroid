@@ -90,7 +90,7 @@ def worker(job_id: str, project: Path):
         client = docker.from_env()
         container = client.containers.run(
             BUILDER_IMAGE,
-            command=["bash", "-lc", "yes | sdkmanager --licenses >/dev/null 2>&1 || true; bash ./gradlew --no-daemon --stacktrace assembleDebug"],
+            command=["bash", "-lc", "yes | sdkmanager --licenses >/dev/null 2>&1 || true; bash ./gradlew --no-daemon --stacktrace clean assembleDebug"],
             working_dir=f"/workspace/{job_id}/project",
             volumes={WORKSPACE_VOLUME: {"bind": "/workspace", "mode": "rw"}},
             detach=True,
@@ -117,6 +117,11 @@ def worker(job_id: str, project: Path):
         if not candidates:
             raise RuntimeError("Build terminou, mas nenhum APK debug foi encontrado.")
         artifact = max(candidates, key=lambda p: p.stat().st_mtime)
+        if artifact.stat().st_size < 1024:
+            raise RuntimeError("O APK gerado é pequeno demais para ser considerado válido.")
+        with zipfile.ZipFile(artifact) as apk:
+            if "AndroidManifest.xml" not in apk.namelist() or apk.testzip() is not None:
+                raise RuntimeError("O APK gerado não passou na validação estrutural.")
         destination = APP_ROOT / "artifacts" / f"{job_id}.apk"
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(artifact, destination)
