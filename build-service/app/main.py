@@ -88,13 +88,14 @@ def worker(job_id: str, project: Path):
             raise RuntimeError("Mais de um Gradle Wrapper foi encontrado. Envie somente um projeto por ZIP.")
         build_root = wrappers[0].parent
         wrapper_properties = build_root / "gradle" / "wrapper" / "gradle-wrapper.properties"
-        if wrapper_properties.is_file():
-            properties = wrapper_properties.read_text(encoding="utf-8", errors="replace")
-            distribution = next((line.split("=", 1)[1].strip().replace("\\:", ":")
-                                 for line in properties.splitlines()
-                                 if line.strip().startswith("distributionUrl=")), "")
-            if not distribution.startswith("https://"):
-                raise RuntimeError("O Gradle Wrapper precisa usar uma distribuição HTTPS.")
+        if not wrapper_properties.is_file():
+            raise RuntimeError("gradle-wrapper.properties não encontrado.")
+        properties = wrapper_properties.read_text(encoding="utf-8", errors="replace")
+        distribution = next((line.split("=", 1)[1].strip().replace("\\:", ":")
+                             for line in properties.splitlines()
+                             if line.strip().startswith("distributionUrl=")), "")
+        if not distribution.startswith("https://"):
+            raise RuntimeError("O Gradle Wrapper precisa usar uma distribuição HTTPS.")
         for item in [project, *project.rglob("*")]:
             try:
                 item.chmod(0o777 if item.is_dir() else 0o666)
@@ -104,7 +105,7 @@ def worker(job_id: str, project: Path):
         container = client.containers.run(
             BUILDER_IMAGE,
             command=["bash", "-lc", "yes | sdkmanager --licenses >/dev/null 2>&1 || true; bash ./gradlew --no-daemon --stacktrace clean assembleDebug"],
-            working_dir=f"/workspace/{job_id}/project",
+            working_dir=f"/workspace/{job_id}/project" + ("/" + build_root.relative_to(project).as_posix() if build_root != project else ""),
             volumes={WORKSPACE_VOLUME: {"bind": "/workspace", "mode": "rw"}},
             detach=True,
             user="1000:1000",
