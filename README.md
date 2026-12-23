@@ -12,7 +12,7 @@ O módulo `app` contém uma primeira implementação funcional de:
 - Importação e extração de arquivos ZIP.
 - Proteção contra caminhos maliciosos no conteúdo do ZIP (zip-slip).
 - Limites de segurança para quantidade de entradas e volume extraído.
-- Identificação inicial de linguagens, motores e manifestos de build.
+- Identificação inicial de linguagens, motores e manifestos de build.\n- Classificação inicial de projetos Android nativos, Flutter e React Native/Expo provável.\n- Recomendações de toolchain sem executar scripts importados.\n- Geração e compartilhamento de relatório técnico pelo menu de compartilhamento do Android.
 - Exibição da pasta privada onde o projeto foi importado.
 - Análise sem executar scripts ou código do projeto importado.
 
@@ -28,7 +28,7 @@ Esta versão **não compila automaticamente o projeto ZIP importado**. Também n
 - Download e instalação do APK gerado a partir do próprio aplicativo.
 - Edição integrada de código, terminal ou depuração.
 
-A identificação de um manifesto (por exemplo, `build.gradle`) não significa que o projeto já esteja pronto para compilar.
+A identificação de um manifesto (por exemplo, `build.gradle`) não significa que o projeto já esteja pronto para compilar. A análise é heurística: a classificação de React Native/Expo é indicativa e precisa ser confirmada pelo conteúdo e scripts do projeto.
 
 ## Compilação do próprio CompilaTudo
 
