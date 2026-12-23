@@ -26,7 +26,6 @@ BUILD_TIMEOUT = 1800
 MAX_PENDING_JOBS = 2
 
 app = FastAPI(title="CompilaTudo Build API", version="0.1.0")
-lock = threading.Lock()
 build_slots = threading.BoundedSemaphore(1)
 
 
@@ -157,6 +156,26 @@ def worker(job_id: str, project: Path):
         if acquired:
             build_slots.release()
         con.close()
+
+
+@app.on_event("startup")
+def recover_interrupted_jobs():
+    con = db()
+    con.execute(
+        "UPDATE jobs SET status='failed', finished=?, message=? WHERE status IN ('queued','building')",
+        (time.time(), "Serviço reiniciado durante o build; envie o projeto novamente.")
+    )
+    con.commit()
+    con.close()
+    try:
+        client = docker.from_env()
+        for orphan in client.containers.list(all=True, filters={"label": "app=compilatudo"}):
+            try:
+                orphan.remove(force=True)
+            except Exception:
+                pass
+    except Exception:
+        pass
 
 
 @app.get("/health")
