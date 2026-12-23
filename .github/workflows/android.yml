@@ -13,6 +13,10 @@ on:
       - 'gradle.properties'
       - '.github/workflows/android.yml'
 
+concurrency:
+  group: compilatudo-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
