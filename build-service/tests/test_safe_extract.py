@@ -39,6 +39,18 @@ class SafeExtractTests(unittest.TestCase):
                 safe_extract(archive.read_bytes(), Path(target))
         archive.unlink()
 
+    def test_rejects_fifo_special_file(self):
+        archive = self.make_zip([("pipe", "data")])
+        with zipfile.ZipFile(archive, "a") as zf:
+            info = zipfile.ZipInfo("fifo")
+            info.create_system = 3
+            info.external_attr = (0o010644 << 16)
+            zf.writestr(info, "")
+        with tempfile.TemporaryDirectory() as target:
+            with self.assertRaises(ValueError):
+                safe_extract(archive.read_bytes(), Path(target))
+        archive.unlink()
+
     def test_rejects_symbolic_link(self):
         archive = self.make_zip([("link", "target")])
         with zipfile.ZipFile(archive, "a") as zf:
