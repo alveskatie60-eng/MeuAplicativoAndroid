@@ -2,7 +2,7 @@ services:
   api:
     build: .
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       COMPILATUDO_API_KEY: ${COMPILATUDO_API_KEY:?configure uma chave forte no ambiente}
       COMPILATUDO_DATA: /var/lib/compilatudo
