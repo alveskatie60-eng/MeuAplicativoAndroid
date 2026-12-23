@@ -27,11 +27,11 @@ set -a; . ./.env; set +a
 docker compose up --build -d
 ```
 
-O endpoint de saúde é `GET /health`. Para criar um build, envie um ZIP:
+A API fica vinculada a `127.0.0.1:8080` por padrão. Para acesso externo, configure um proxy reverso TLS com autenticação e firewall; não exponha a porta diretamente. O endpoint de saúde é `GET /health`. Para criar um build, envie um ZIP:
 
 ```sh
 curl -H "Authorization: Bearer $COMPILATUDO_API_KEY" \
-  -F "file=@projeto.zip" http://SERVIDOR:8080/v1/builds
+  -F "file=@projeto.zip" http://127.0.0.1:8080/v1/builds
 ```
 
 Consulte `GET /v1/builds/{id}` até `status=succeeded`; baixe por `GET /v1/builds/{id}/artifact`.
