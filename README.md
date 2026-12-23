@@ -77,3 +77,15 @@ Antes de uma versão pública, ainda será necessário:
 - `camera/`: módulo separado, fora do pipeline de compilação do CompilaTudo.
 
 O módulo `camera` não faz parte do escopo funcional do CompilaTudo.
+
+
+## Editor automático do módulo camera
+
+O módulo `camera` agora possui uma primeira função de seleção automática de trecho:
+
+- Analisa quadros reduzidos localmente no aparelho.
+- Calcula uma métrica simples de diferença visual entre quadros consecutivos.
+- Sugere uma janela de até 12 segundos com maior movimento visual.
+- Preenche os tempos de início e fim para revisão antes da exportação.
+
+**Limitações:** essa seleção é uma heurística de movimento, não reconhecimento semântico de ações ou compreensão por IA. Não cria ainda uma montagem de vários vídeos, não sincroniza música e não aplica correção de cor ou estabilização. O comportamento precisa ser compilado e validado em aparelho real antes de ser considerado funcional em produção.
