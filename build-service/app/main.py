@@ -89,7 +89,10 @@ def worker(job_id: str, project: Path):
         wrapper_properties = build_root / "gradle" / "wrapper" / "gradle-wrapper.properties"
         if wrapper_properties.is_file():
             properties = wrapper_properties.read_text(encoding="utf-8", errors="replace")
-            if "distributionUrl=https://" not in properties:
+            distribution = next((line.split("=", 1)[1].strip().replace("\\:", ":")
+                                 for line in properties.splitlines()
+                                 if line.strip().startswith("distributionUrl=")), "")
+            if not distribution.startswith("https://"):
                 raise RuntimeError("O Gradle Wrapper precisa usar uma distribuição HTTPS.")
         for item in [project, *project.rglob("*")]:
             try:
