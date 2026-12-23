@@ -7,10 +7,14 @@ services:
       COMPILATUDO_API_KEY: ${COMPILATUDO_API_KEY:?configure uma chave forte no ambiente}
       COMPILATUDO_DATA: /var/lib/compilatudo
       COMPILATUDO_BUILDER_IMAGE: compilatudo-android-builder:0.1
+      COMPILATUDO_WORKSPACE_VOLUME: compilatudo-workspaces
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - compilatudo-data:/var/lib/compilatudo
+      - compilatudo-workspaces:/var/lib/compilatudo/workspaces
     restart: unless-stopped
 
 volumes:
   compilatudo-data:
+  compilatudo-workspaces:
+    name: compilatudo-workspaces
