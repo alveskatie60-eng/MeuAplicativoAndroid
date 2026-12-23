@@ -1,0 +1,193 @@
+import hashlib
+import io
+import os
+import shutil
+import sqlite3
+import tempfile
+import threading
+import time
+import uuid
+import zipfile
+from pathlib import Path, PurePosixPath
+
+import docker
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+
+APP_ROOT = Path(os.getenv("COMPILATUDO_DATA", "/var/lib/compilatudo"))
+DB_PATH = APP_ROOT / "jobs.sqlite3"
+API_KEY = os.getenv("COMPILATUDO_API_KEY", "")
+BUILDER_IMAGE = os.getenv("COMPILATUDO_BUILDER_IMAGE", "compilatudo-android-builder:0.1")
+MAX_UPLOAD = 100 * 1024 * 1024
+MAX_EXPANDED = 300 * 1024 * 1024
+MAX_ENTRIES = 10000
+BUILD_TIMEOUT = 1800
+
+app = FastAPI(title="CompilaTudo Build API", version="0.1.0")
+lock = threading.Lock()
+
+
+def db():
+    APP_ROOT.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(DB_PATH, timeout=30)
+    con.row_factory = sqlite3.Row
+    con.execute("""CREATE TABLE IF NOT EXISTS jobs (
+        id TEXT PRIMARY KEY, status TEXT NOT NULL, created REAL NOT NULL,
+        finished REAL, message TEXT, artifact TEXT, sha256 TEXT
+    )""")
+    con.commit()
+    return con
+
+
+def authenticate(value: str | None):
+    if not API_KEY:
+        raise HTTPException(503, "Serviço sem chave de API configurada.")
+    if value != f"Bearer {API_KEY}":
+        raise HTTPException(401, "Autenticação inválida.")
+
+
+def safe_extract(data: bytes, destination: Path):
+    total = 0
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        infos = archive.infolist()
+        if not infos or len(infos) > MAX_ENTRIES:
+            raise ValueError("Quantidade de itens inválida ou acima do limite.")
+        for info in infos:
+            name = info.filename.replace("\\", "/")
+            path = PurePosixPath(name)
+            mode = info.external_attr >> 16
+            if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+                raise ValueError("O ZIP contém caminho inseguro.")
+            if (mode & 0o170000) == 0o120000:
+                raise ValueError("Links simbólicos não são permitidos.")
+            total += info.file_size
+            if total > MAX_EXPANDED:
+                raise ValueError("O projeto excede 300 MB descompactados.")
+            target = destination.joinpath(*path.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            with archive.open(info) as source, target.open("wb") as output:
+                shutil.copyfileobj(source, output)
+    return total
+
+
+def worker(job_id: str, project: Path):
+    con = db()
+    container = None
+    try:
+        con.execute("UPDATE jobs SET status='building', message=? WHERE id=?", ("Build Android iniciado.", job_id))
+        con.commit()
+        if not (project / "gradlew").is_file():
+            raise RuntimeError("Gradle Wrapper não encontrado. Esta versão exige um projeto Android Gradle com gradlew.")
+        for item in [project, *project.rglob("*")]:
+            try:
+                item.chmod(0o777 if item.is_dir() else 0o666)
+            except OSError:
+                pass
+        client = docker.from_env()
+        container = client.containers.run(
+            BUILDER_IMAGE,
+            command=["bash", "-lc", "yes | sdkmanager --licenses >/dev/null 2>&1 || true; bash ./gradlew --no-daemon --stacktrace assembleDebug"],
+            working_dir="/workspace",
+            volumes={str(project): {"bind": "/workspace", "mode": "rw"}},
+            detach=True,
+            user="1000:1000",
+            network_mode="bridge",
+            mem_limit="4g",
+            nano_cpus=2_000_000_000,
+            pids_limit=512,
+            cap_drop=["ALL"],
+            security_opt=["no-new-privileges:true"],
+            read_only=True,
+            tmpfs={"/tmp": "rw,nosuid,nodev,size=1g", "/home/gradle": "rw,nosuid,nodev,size=1g"},
+            labels={"app": "compilatudo", "job": job_id},
+        )
+        try:
+            result = container.wait(timeout=BUILD_TIMEOUT)
+        except Exception:
+            container.kill()
+            raise RuntimeError("Tempo máximo de compilação excedido (30 minutos).")
+        logs = container.logs(stdout=True, stderr=True).decode("utf-8", errors="replace")[-12000:]
+        if result.get("StatusCode") != 0:
+            raise RuntimeError("Falha na compilação. Últimas mensagens: " + logs[-5000:])
+        candidates = list(project.glob("**/build/outputs/apk/debug/*.apk"))
+        if not candidates:
+            raise RuntimeError("Build terminou, mas nenhum APK debug foi encontrado.")
+        artifact = max(candidates, key=lambda p: p.stat().st_mtime)
+        destination = APP_ROOT / "artifacts" / f"{job_id}.apk"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(artifact, destination)
+        digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+        con.execute("UPDATE jobs SET status='succeeded', finished=?, message=?, artifact=?, sha256=? WHERE id=?",
+                    (time.time(), "APK debug gerado. " + logs[-2500:], str(destination), digest, job_id))
+        con.commit()
+    except Exception as exc:
+        con.execute("UPDATE jobs SET status='failed', finished=?, message=? WHERE id=?",
+                    (time.time(), str(exc)[:12000], job_id))
+        con.commit()
+    finally:
+        if container is not None:
+            try:
+                container.remove(force=True)
+            except Exception:
+                pass
+        shutil.rmtree(project.parent, ignore_errors=True)
+        con.close()
+
+
+@app.get("/health")
+def health():
+    return {"service": "CompilaTudo Build API", "status": "ok", "engine": "Android Gradle debug MVP"}
+
+
+@app.post("/v1/builds", status_code=202)
+async def create_build(file: UploadFile = File(...), authorization: str | None = Header(default=None)):
+    authenticate(authorization)
+    if not file.filename or not file.filename.lower().endswith(".zip"):
+        raise HTTPException(400, "Envie um arquivo .zip.")
+    data = await file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "Arquivo acima do limite de 100 MB.")
+    job_id = uuid.uuid4().hex
+    parent = Path(tempfile.mkdtemp(prefix=f"ct-{job_id}-", dir=str(APP_ROOT)))
+    project = parent / "project"
+    project.mkdir()
+    try:
+        safe_extract(data, project)
+    except (ValueError, zipfile.BadZipFile, OSError) as exc:
+        shutil.rmtree(parent, ignore_errors=True)
+        raise HTTPException(400, f"ZIP inválido: {exc}")
+    con = db()
+    con.execute("INSERT INTO jobs(id,status,created,message) VALUES(?,?,?,?)",
+                (job_id, "queued", time.time(), "Projeto recebido e validado."))
+    con.commit()
+    con.close()
+    threading.Thread(target=worker, args=(job_id, project), daemon=True).start()
+    return {"id": job_id, "status": "queued", "poll": f"/v1/builds/{job_id}"}
+
+
+@app.get("/v1/builds/{job_id}")
+def get_build(job_id: str, authorization: str | None = Header(default=None)):
+    authenticate(authorization)
+    con = db()
+    row = con.execute("SELECT id,status,created,finished,message,sha256 FROM jobs WHERE id=?", (job_id,)).fetchone()
+    con.close()
+    if row is None:
+        raise HTTPException(404, "Build não encontrado.")
+    return dict(row)
+
+
+@app.get("/v1/builds/{job_id}/artifact")
+def get_artifact(job_id: str, authorization: str | None = Header(default=None)):
+    authenticate(authorization)
+    con = db()
+    row = con.execute("SELECT status,artifact FROM jobs WHERE id=?", (job_id,)).fetchone()
+    con.close()
+    if row is None or row["status"] != "succeeded" or not row["artifact"]:
+        raise HTTPException(404, "APK ainda não está disponível.")
+    path = Path(row["artifact"])
+    if not path.is_file():
+        raise HTTPException(410, "Artefato expirado ou removido.")
+    return FileResponse(path, media_type="application/vnd.android.package-archive", filename="compilatudo-debug.apk")
