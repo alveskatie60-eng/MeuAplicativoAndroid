@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams st=new LinearLayout.LayoutParams(-1,-2); st.topMargin=dp(18); page.addView(status,st);
         results=new LinearLayout(this); results.setOrientation(1);
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2); rp.topMargin=dp(10); page.addView(results,rp);
-        TextView note=text("Nesta versão: importação e análise de ZIP. RAR e compilação automática serão adicionados em etapas seguintes. O app nunca executa código importado automaticamente.",12,Color.rgb(170,184,216),false);
+        TextView note=text("Nesta versão: importação e análise de ZIP. A compilação na nuvem está em desenvolvimento e ainda não está conectada ao app. O app nunca executa código importado automaticamente.",12,Color.rgb(170,184,216),false);
         LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2); np.topMargin=dp(18); page.addView(note,np);
         scroll.addView(page); root.addView(scroll,new LinearLayout.LayoutParams(-1,-1)); setContentView(root);
     }
