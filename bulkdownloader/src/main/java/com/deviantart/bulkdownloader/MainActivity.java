@@ -15,6 +15,8 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.view.Gravity;
 import android.widget.*;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import org.json.*;
 import java.io.*;
 import java.net.*;
@@ -28,9 +30,16 @@ public class MainActivity extends Activity {
     private static final String KEY_ALIAS="DALoteTokenKey";
     private EditText clientId, username;
     private TextView status, gallery;
+    private LinearLayout galleryList;
+    private CheckBox selectAll;
+    private Button loadMore;
     private String verifier="", state="";
-    private String accessToken="";
-    private final ArrayList<String> ids=new ArrayList<>();
+    private String accessToken="", refreshToken="", currentUser="";
+    private long tokenExpiresAt=0;
+    private int offset=0;
+    private boolean hasMore=false;
+    private final LinkedHashMap<String,JSONObject> entries=new LinkedHashMap<>();
+    private final LinkedHashSet<String> selectedIds=new LinkedHashSet<>();
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable bg(int c,int r){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(r));return d;}
     private TextView label(String s,int z,int c,boolean b){TextView t=new TextView(this);t.setText(s);t.setTextSize(z);t.setTextColor(c);if(b)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
@@ -113,7 +122,8 @@ public class MainActivity extends Activity {
     }
     private JSONObject get(String url)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(20000);c.setReadTimeout(20000);
-        c.setRequestProperty("Authorization","Bearer "+accessToken);c.setRequestProperty("User-Agent","DALoteAndroid/0.2");c.setRequestProperty("Accept-Encoding","gzip");
+        ensureFreshToken();
+        c.setRequestProperty("Authorization","Bearer "+accessToken);c.setRequestProperty("User-Agent","DALoteAndroid/0.3");
         return response(c);
     }
     private JSONObject response(HttpURLConnection c)throws Exception{
@@ -126,32 +136,88 @@ public class MainActivity extends Activity {
     private void loadGallery(){
         if(accessToken.isEmpty()){status.setText("Conecte sua conta primeiro.");return;}
         String user=username.getText().toString().trim();if(user.isEmpty()){status.setText("Informe o nome do artista.");return;}
-        status.setText("Consultando galeria pela API oficial…");ids.clear();gallery.setText("");
+        currentUser=user;status.setText("Consultando galeria pela API oficial…");
+        final int requestedOffset=offset;
         new Thread(()->{
             try{
-                String url="https://www.deviantart.com/api/v1/oauth2/gallery/all?username="+enc(user)+"&limit=24";
-                JSONObject result=get(url);JSONArray arr=result.optJSONArray("results");StringBuilder text=new StringBuilder();
+                String url="https://www.deviantart.com/api/v1/oauth2/gallery/all?username="+enc(user)+"&limit=24&offset="+requestedOffset;
+                JSONObject result=get(url);JSONArray arr=result.optJSONArray("results");int count=0;
                 if(arr!=null)for(int i=0;i<arr.length();i++){
                     JSONObject d=arr.optJSONObject(i);if(d==null)continue;
-                    String id=d.optString("deviationid","");String title=d.optString("title","Sem título");
-                    boolean allowed=d.optBoolean("is_downloadable",false);
-                    if(!id.isEmpty()&&allowed){ids.add(id);text.append("✓  ").append(title).append("\n");}
-                    else text.append("—  ").append(title).append(" (sem download disponível)\n");
+                    String id=d.optString("deviationid",d.optString("id",""));if(id.isEmpty())continue;
+                    synchronized(entries){entries.put(id,d);}count++;
                 }
-                String shown=text.length()==0?"Nenhum item retornado.":text.toString();
-                runOnUiThread(()->{gallery.setText(shown);status.setText("Consulta concluída. "+ids.size()+" item(ns) indicados como baixáveis.");});
+                offset=requestedOffset+count;
+                hasMore=result.optBoolean("has_more",false);
+                if(result.has("next_offset"))offset=result.optInt("next_offset",offset);
+                runOnUiThread(()->{
+                    renderGallery();
+                    gallery.setText(entries.size()+" item(ns) carregados • "+selectedIds.size()+" selecionado(s)");
+                    loadMore.setVisibility(hasMore?android.view.View.VISIBLE:android.view.View.GONE);
+                    status.setText("Galeria carregada. Marque os arquivos que deseja baixar.");
+                });
             }catch(Exception e){runOnUiThread(()->status.setText("Erro ao consultar galeria: "+e.getMessage()));}
         }).start();
     }
+    private void renderGallery(){
+        if(galleryList==null)return;
+        galleryList.removeAllViews();
+        for(Map.Entry<String,JSONObject> entry:entries.entrySet()){
+            String id=entry.getKey();JSONObject d=entry.getValue();
+            boolean allowed=d.optBoolean("is_downloadable",false);
+            LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(6),dp(6),dp(6),dp(6));row.setBackground(bg(Color.rgb(245,244,249),12));
+            ImageView thumb=new ImageView(this);thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(76),dp(76));row.addView(thumb,ip);
+            String image=imageUrl(d);if(!image.isEmpty())loadThumbnail(image,thumb);
+            LinearLayout details=new LinearLayout(this);details.setOrientation(1);
+            LinearLayout.LayoutParams dpms=new LinearLayout.LayoutParams(0,-2,1);dpms.leftMargin=dp(8);row.addView(details,dpms);
+            TextView title=label(d.optString("title","Sem título"),14,Color.DKGRAY,true);details.addView(title);
+            TextView permission=label(allowed?"Download indicado como disponível":"Download não disponível",11,allowed?Color.rgb(30,125,75):Color.GRAY,false);details.addView(permission);
+            CheckBox check=new CheckBox(this);check.setEnabled(allowed);check.setChecked(selectedIds.contains(id));
+            check.setOnCheckedChangeListener((v,checked)->{
+                if(checked)selectedIds.add(id);else selectedIds.remove(id);
+                gallery.setText(entries.size()+" item(ns) carregados • "+selectedIds.size()+" selecionado(s)");
+            });row.addView(check);
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(6);galleryList.addView(row,rp);
+        }
+        if(selectAll!=null){
+            int eligible=0;for(JSONObject d:entries.values())if(d.optBoolean("is_downloadable",false))eligible++;
+            selectAll.setOnCheckedChangeListener(null);selectAll.setChecked(eligible>0&&selectedIds.size()==eligible);
+            selectAll.setOnCheckedChangeListener((v,checked)->{
+                for(Map.Entry<String,JSONObject> e:entries.entrySet())if(e.getValue().optBoolean("is_downloadable",false)){
+                    if(checked)selectedIds.add(e.getKey());else selectedIds.remove(e.getKey());
+                }renderGallery();
+            });
+        }
+    }
+    private String imageUrl(JSONObject d){
+        String[] keys={"thumb","preview","src","url"};
+        for(String k:keys){
+            Object o=d.opt(k);
+            if(o instanceof String){String u=(String)o;if(u.startsWith("https://"))return u;}
+            if(o instanceof JSONObject){String u=((JSONObject)o).optString("src","");if(u.startsWith("https://"))return u;}
+            if(o instanceof JSONArray){JSONArray a=(JSONArray)o;for(int i=0;i<a.length();i++){JSONObject x=a.optJSONObject(i);if(x!=null){String u=x.optString("src","");if(u.startsWith("https://"))return u;}}}
+        }
+        return "";
+    }
+    private void loadThumbnail(String url,ImageView target){
+        new Thread(()->{try{
+            HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(12000);c.setReadTimeout(12000);
+            c.setRequestProperty("User-Agent","DALoteAndroid/0.3");
+            Bitmap b=BitmapFactory.decodeStream(c.getInputStream());c.disconnect();
+            if(b!=null)runOnUiThread(()->target.setImageBitmap(b));
+        }catch(Exception ignored){}}).start();
+    }
     private void downloadSelected(){
-        if(accessToken.isEmpty()||ids.isEmpty()){status.setText("Carregue uma galeria com itens baixáveis primeiro.");return;}
-        ArrayList<String> queue=new ArrayList<>(ids);status.setText("Preparando "+queue.size()+" downloads permitidos…");
+        if(accessToken.isEmpty()||selectedIds.isEmpty()){status.setText("Selecione ao menos um item disponível.");return;}
+        ArrayList<String> queue=new ArrayList<>(selectedIds);status.setText("Preparando "+queue.size()+" downloads selecionados…");
         new Thread(()->{
             int ok=0,skip=0;
             for(String id:queue)try{
                 JSONObject file=get("https://www.deviantart.com/api/v1/oauth2/deviation/download/"+enc(id));
-                String src=file.optString("src","");String name=file.optString("filename","deviation-"+id+".jpg");
-                if(src.isEmpty()){skip++;continue;}
+                String src=file.optString("src","");String name=safeFilename(file.optString("filename","deviation-"+id+".jpg"));
+                if(src.isEmpty()||!src.startsWith("https://")){skip++;continue;}
                 DownloadManager dm=(DownloadManager)getSystemService(Context.DOWNLOAD_SERVICE);
                 DownloadManager.Request req=new DownloadManager.Request(Uri.parse(src));req.setTitle(name);
                 req.setDescription("DeviantArt • download autorizado");
@@ -160,8 +226,39 @@ public class MainActivity extends Activity {
                 dm.enqueue(req);ok++;
             }catch(Exception e){skip++;}
             final int done=ok,ignored=skip;
-            runOnUiThread(()->status.setText("Fila enviada: "+done+" arquivo(s). Ignorados/indisponíveis: "+ignored+". Consulte Downloads/DeviantArtBulk."));
+            runOnUiThread(()->status.setText("Fila enviada: "+done+" arquivo(s). Indisponíveis/ignorados: "+ignored+". Consulte Downloads/DeviantArtBulk."));
         }).start();
+    }
+    private String safeFilename(String value){
+        String n=value==null?"":value.replaceAll("[\\\\/:*?\\"<>|]","_").trim();
+        if(n.isEmpty()||n.equals(".")||n.equals(".."))return "deviantart-image.jpg";
+        return n.length()>120?n.substring(n.length()-120):n;
+    }
+    private void restoreTokenBundle(){
+        String stored=decrypt(getPreferences(0).getString("token_bundle",""));
+        if(!stored.isEmpty())try{
+            JSONObject j=new JSONObject(stored);accessToken=j.optString("access_token","");
+            refreshToken=j.optString("refresh_token","");tokenExpiresAt=j.optLong("expires_at",0);
+        }catch(Exception ignored){}
+        if(accessToken.isEmpty())accessToken=decrypt(getPreferences(0).getString("token",""));
+    }
+    private void saveTokenBundle(JSONObject response)throws Exception{
+        JSONObject j=new JSONObject();j.put("access_token",response.optString("access_token",""));
+        j.put("refresh_token",response.optString("refresh_token",refreshToken));
+        j.put("expires_at",System.currentTimeMillis()/1000L+response.optLong("expires_in",3600));
+        getPreferences(0).edit().putString("token_bundle",encrypt(j.toString())).remove("token").apply();
+    }
+    private synchronized void ensureFreshToken()throws Exception{
+        long now=System.currentTimeMillis()/1000L;
+        if(accessToken.isEmpty())throw new Exception("Sessão ausente. Conecte novamente.");
+        if(tokenExpiresAt==0||tokenExpiresAt>now+90)return;
+        if(refreshToken.isEmpty())throw new Exception("A sessão expirou. Conecte novamente.");
+        String body="grant_type=refresh_token&client_id="+enc(getPreferences(0).getString("client",""))+"&refresh_token="+enc(refreshToken);
+        JSONObject response=post("https://www.deviantart.com/oauth2/token",body);
+        if(response.optString("access_token","").isEmpty())throw new Exception("Não foi possível renovar a sessão.");
+        accessToken=response.optString("access_token");refreshToken=response.optString("refresh_token",refreshToken);
+        saveTokenBundle(response);
+        tokenExpiresAt=System.currentTimeMillis()/1000L+response.optLong("expires_in",3600);
     }
     private SecretKey key()throws Exception{
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
