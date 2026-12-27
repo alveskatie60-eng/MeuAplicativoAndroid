@@ -6,6 +6,7 @@ on:
     branches: [ main ]
     paths:
       - 'app/**'
+      - 'bulkdownloader/**'
       - 'build-service/**'
       - 'gradle/**'
       - 'build.gradle'
@@ -63,17 +64,32 @@ jobs:
       - name: Build CompilaTudo debug APK
         run: gradle --no-daemon :app:assembleDebug
 
+      - name: Build DeviantArt Bulk Downloader APK
+        run: gradle --no-daemon :bulkdownloader:assembleDebug
+
       - name: Verify APK
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           ls -lh "$APK"
           sha256sum "$APK"
+          DA_APK="bulkdownloader/build/outputs/apk/debug/bulkdownloader-debug.apk"
+          test -s "$DA_APK"
+          ls -lh "$DA_APK"
+          sha256sum "$DA_APK"
 
       - name: Publish CompilaTudo APK
         uses: actions/upload-artifact@v4
         with:
           name: CompilaTudo-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish DeviantArt Bulk Downloader APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeviantArt-Bulk-Downloader-debug-apk
+          path: bulkdownloader/build/outputs/apk/debug/bulkdownloader-debug.apk
           if-no-files-found: error
           retention-days: 14
