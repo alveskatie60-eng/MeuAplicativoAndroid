@@ -1,4 +1,4 @@
-name: Build Ciclos da Familia APK
+name: Build Ciclos da Familia APK (v1)
 on:
   workflow_dispatch:
   push:
