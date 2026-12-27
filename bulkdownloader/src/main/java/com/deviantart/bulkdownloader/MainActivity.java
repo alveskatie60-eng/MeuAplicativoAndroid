@@ -230,7 +230,9 @@ public class MainActivity extends Activity {
         }).start();
     }
     private String safeFilename(String value){
-        String n=value==null?"":value.replaceAll("[\\\\/:*?\\"<>|]","_").trim();
+        String raw=value==null?"":value.trim();StringBuilder cleaned=new StringBuilder();
+        for(int i=0;i<raw.length();i++){char ch=raw.charAt(i);cleaned.append((ch=='/'||ch=='\\\\'||ch==':'||ch=='*'||ch=='?'||ch=='"'||ch=='<'||ch=='>'||ch=='|')?'_':ch);}
+        String n=cleaned.toString();
         if(n.isEmpty()||n.equals(".")||n.equals(".."))return "deviantart-image.jpg";
         return n.length()>120?n.substring(n.length()-120):n;
     }
