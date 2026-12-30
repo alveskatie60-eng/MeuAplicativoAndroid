@@ -32,6 +32,13 @@ class SafeExtractTests(unittest.TestCase):
                 safe_extract(archive.read_bytes(), Path(target))
         archive.unlink()
 
+    def test_rejects_windows_parent_traversal(self):
+        archive = self.make_zip([("..\\\\escape.txt", "bad")])
+        with tempfile.TemporaryDirectory() as target:
+            with self.assertRaises(ValueError):
+                safe_extract(archive.read_bytes(), Path(target))
+        archive.unlink()
+
     def test_rejects_absolute_path(self):
         archive = self.make_zip([("/tmp/escape.txt", "bad")])
         with tempfile.TemporaryDirectory() as target:
