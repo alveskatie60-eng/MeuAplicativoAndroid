@@ -86,7 +86,10 @@ def safe_extract(data: bytes, destination: Path):
 def worker(job_id: str, project: Path):
     con = db()
     container = None
+    acquired = False
     try:
+        build_slots.acquire()
+        acquired = True
         con.execute("UPDATE jobs SET status='building', message=? WHERE id=?", ("Build Android iniciado.", job_id))
         con.commit()
         wrappers = [p for p in project.rglob("gradlew") if p.is_file() and ".gradle" not in p.parts and "build" not in p.parts]
